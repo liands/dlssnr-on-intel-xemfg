@@ -2,7 +2,7 @@
 
 Aplicativo Windows que reúne a instalação do **Neural Rendering (NR) para Intel**
 e a instalação opcional de **XeMFG**, com interface em português brasileiro.
-Integração local, organização da distribuição e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
+Integração local do Painel DLSS NR + XeMFG e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 
 Esta distribuição usa NR **0.0.8** e o OptiScaler **v0.10.6 com correções locais**.
 É a base principal testada localmente, sem a instrumentação experimental de latência.
@@ -199,7 +199,7 @@ e [publicação no GitHub](docs/PUBLICACAO.md).
 - **Projeto original NR:** [DLSS NR on Intel](https://github.com/Uzbekunknown/dlss-nr-on-intel), de **uzbekunknown e colaboradores**, Apache-2.0. Fornece o runtime, a inferência Intel e a interface de base.
 - **Base usada na integração XeMFG:** [DLSS Unlocked](https://github.com/ShyVortex/dlss-unlocked), mantido por **ShyVortex e colaboradores**. Seus componentes mantêm suas licenças; o LICENSE do projeto registra MIT e copyright de **Artur Graniszewski (2024)**.
 - Painel NR no jogo: **Paimonshen**.
-- Integração local, organização da distribuição e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
+- Integração local do Painel DLSS NR + XeMFG e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 - **Backend nativo XeMFG:** [OptiScaler-NR-PreSR-MFG](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG), de **ShyVortex e demais autores/colaboradores do OptiScaler**, **GPL-3.0**. A DLL fornecida deriva deste fork e inclui as correções documentadas em `sources/SOURCES.md`.
 - MLX-DLSS: **iamwavecut e colaboradores**, Apache-2.0.
 - DXVK: **Philip Rebohle e colaboradores**, zlib.
