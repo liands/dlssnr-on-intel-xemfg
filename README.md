@@ -16,6 +16,8 @@ Para usar NR, forneça sua própria cópia legítima e compatível de `nvngx_dls
 e selecione-a em **Sua DLL da NVIDIA**. O instalador extrai os modelos localmente;
 não baixa nem fornece essa DLL. **XeMFG pode ser instalado sem NR e sem DLL NVIDIA.**
 
+> **Estado da publicação:** os fontes já estão disponíveis neste repositório. O ZIP executável ainda não foi anexado a uma Release. Enquanto isso, o download em **Code → Download ZIP** contém somente os fontes e não está pronto para executar.
+
 ## Baixar e abrir
 
 1. [Neste repositório](https://github.com/liands/dlssnr-on-intel-xemfg), abra **[Releases](https://github.com/liands/dlssnr-on-intel-xemfg/releases/latest) → Assets** e baixe
