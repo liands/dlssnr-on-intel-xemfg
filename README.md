@@ -4,7 +4,8 @@ Aplicativo Windows que reúne a instalação do **Neural Rendering (NR) para Int
 e a instalação opcional de **XeMFG**, com interface em português brasileiro.
 Integração local do Painel DLSS NR + XeMFG e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 
-Esta distribuição usa NR **0.0.8** e o OptiScaler **v0.10.6 com correções locais**.
+Versão desta distribuição: **0.0.8-0.1** — base NR **0.0.8** e integração NR + XeMFG **0.1**.
+O backend XeMFG utiliza o OptiScaler **v0.10.6 com correções locais**.
 É a base principal testada localmente, sem a instrumentação experimental de latência.
 Mods gráficos continuam sujeitos a incompatibilidades específicas de cada jogo;
 esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
@@ -18,7 +19,7 @@ e selecione-a em **Sua DLL da NVIDIA**.
 ## Baixar e abrir
 
 1. [Neste repositório](https://github.com/liands/dlssnr-on-intel-xemfg), abra **[Releases](https://github.com/liands/dlssnr-on-intel-xemfg/releases/latest) → Assets** e baixe
-   **`DLSS-NR-on-Intel-XeMFG-Windows-x64.zip`**.
+   **`DLSS-NR-on-Intel-XeMFG-0.0.8-0.1-Windows-x64.zip`**.
    O botão verde **Code → Download ZIP** fornece os fontes, sem os binários necessários.
 2. Extraia **todo** o pacote para uma pasta permanente e gravável, por exemplo
    `C:\Games\DLSS-NR-XeMFG`. Não execute de dentro do ZIP.

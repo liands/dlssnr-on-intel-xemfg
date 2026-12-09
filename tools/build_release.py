@@ -41,7 +41,8 @@ def main():
     if sums not in files:
         files.append(sums)
     DIST.mkdir(exist_ok=True)
-    target = DIST / 'DLSS-NR-on-Intel-XeMFG-Windows-x64.zip'
+    version = json.loads((ROOT / 'release.json').read_text(encoding='utf-8-sig'))['version']
+    target = DIST / ('DLSS-NR-on-Intel-XeMFG-' + version + '-Windows-x64.zip')
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED, compresslevel=4) as archive:
         for path in files:
             archive.write(path, 'DLSS NR on Intel + XeMFG/' + path.relative_to(ROOT).as_posix(),

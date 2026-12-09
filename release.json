@@ -9,5 +9,8 @@
   "nvidia_binaries_included": false,
   "model_weights_included": false,
   "optiscaler_sha256": "bad7ad59c1066cc0bec83e373a79d242fbcfda37d3d514679be38ca3268970bc",
-  "diagnostic_optimization_build": false
+  "diagnostic_optimization_build": false,
+  "version": "0.0.8-0.1",
+  "integration_version": "0.1",
+  "release_tag": "0.0.8-0.1"
 }
