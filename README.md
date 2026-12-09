@@ -9,7 +9,7 @@ Esta distribuição usa NR **0.0.8** e o OptiScaler **v0.10.6 com correções lo
 Mods gráficos continuam sujeitos a incompatibilidades específicas de cada jogo;
 esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
 
-## DLL da NVIDIA: fornecida pelo usuário
+## DLL da NVIDIA
 
 **Esta distribuição pública não inclui DLLs da NVIDIA nem pesos de modelos extraídos.**
 Para usar NR, forneça sua própria cópia legítima e compatível de `nvngx_dlssnr.dll`
