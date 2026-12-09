@@ -1,0 +1,13 @@
+{
+  "name": "DLSS NR on Intel + XeMFG",
+  "nr_version": "0.0.8",
+  "integration_revision": "2026.12.09",
+  "platform": "windows-x64",
+  "maintainer": "Liands",
+  "optiscaler_tag": "v0.10.6",
+  "optiscaler_commit": "b3c3bcad3cd4b22db2020ec0ecdd0493b86f94b6",
+  "nvidia_binaries_included": false,
+  "model_weights_included": false,
+  "optiscaler_sha256": "bad7ad59c1066cc0bec83e373a79d242fbcfda37d3d514679be38ca3268970bc",
+  "diagnostic_optimization_build": false
+}

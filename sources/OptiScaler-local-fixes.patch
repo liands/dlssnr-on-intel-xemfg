@@ -1,0 +1,136 @@
+diff --git a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+index 573f130..16a2876 100644
+--- a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
++++ b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+@@ -37,6 +37,33 @@ void XeFG_Dx12::xefgLogCallback(const char* message, xefg_swapchain_logging_leve
+     }
+ }
+ 
++void XeFG_Dx12::ResolveInitCapacity(xefg_swapchain_d3d12_init_params_t& params, const DXGI_SWAP_CHAIN_DESC1& desc)
++{
++    _allocatedInterpolationCount = 0;
++    if (!XeMfgLoader::AnyEnabledForSession() || XeFGProxy::D3D12GetProperties() == nullptr)
++        return;
++
++    xefg_swapchain_properties_t properties {};
++    auto result =
++        XeFGProxy::D3D12GetProperties()(_swapChainContext, &params, desc.Width, desc.Height, desc.Format, &properties);
++    if (result != XEFG_SWAPCHAIN_RESULT_ERROR_INVALID_ARGUMENT)
++        return;
++
++    // Intel hardware can have a lower native allocation limit than the unlocked cross-vendor ceiling.
++    // Let the SDK resolve that limit; initializing with one would under-allocate MFG resources.
++    auto nativeParams = params;
++    nativeParams.maxInterpolatedFrames = XEFG_SWAPCHAIN_USE_MAX_SUPPORTED_INTERPOLATED_FRAMES;
++    result = XeFGProxy::D3D12GetProperties()(_swapChainContext, &nativeParams, desc.Width, desc.Height, desc.Format,
++                                             &properties);
++    if (result == XEFG_SWAPCHAIN_RESULT_SUCCESS)
++    {
++        LOG_INFO("XeFG allocation {} rejected; using SDK native maximum (reported {})", params.maxInterpolatedFrames,
++                 properties.maxSupportedInterpolations);
++        params.maxInterpolatedFrames = nativeParams.maxInterpolatedFrames;
++        _allocatedInterpolationCount = static_cast<int>(properties.maxSupportedInterpolations);
++    }
++}
++
+ bool XeFG_Dx12::CreateSwapchainContext(ID3D12Device* device)
+ {
+     if (XeFGProxy::Module() == nullptr && !XeFGProxy::InitXeFG())
+@@ -420,6 +447,8 @@ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQu
+     int effectiveMax = _maxInterpolationCount;
+     if (XeMfgLoader::AnyEnabledForSession())
+         effectiveMax = std::max(effectiveMax, 5);
++    if (_allocatedInterpolationCount > 0)
++        effectiveMax = std::min(effectiveMax, _allocatedInterpolationCount);
+ 
+     int intTarget = effectiveMax;
+ 
+@@ -477,6 +506,7 @@ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQu
+     ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
+ #endif // !DONT_USE_XMX
+ 
++    ResolveInitCapacity(params, scDesc);
+     xefg_swapchain_result_t result;
+     result = XeFGProxy::D3D12InitFromSwapChainDesc()(_swapChainContext, hwnd, &scDesc, &fsDesc, realQueue, factory12,
+                                                      &params);
+@@ -628,6 +658,8 @@ bool XeFG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+     int effectiveMax = _maxInterpolationCount;
+     if (XeMfgLoader::AnyEnabledForSession())
+         effectiveMax = std::max(effectiveMax, 5);
++    if (_allocatedInterpolationCount > 0)
++        effectiveMax = std::min(effectiveMax, _allocatedInterpolationCount);
+ 
+     int intTarget = effectiveMax;
+ 
+@@ -687,6 +719,7 @@ bool XeFG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+ #ifndef DONT_USE_XMX
+         ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
+ #endif // !DONT_USE_XMX
++        ResolveInitCapacity(params, *desc);
+         result = XeFGProxy::D3D12InitFromSwapChainDesc()(_swapChainContext, hwnd, desc, pFullscreenDesc, realQueue,
+                                                          factory12, &params);
+     }
+@@ -915,6 +948,8 @@ bool XeFG_Dx12::Dispatch()
+         int effectiveMax = _maxInterpolationCount;
+         if (XeMfgLoader::AnyEnabledForSession())
+             effectiveMax = std::max(effectiveMax, 5);
++        if (_allocatedInterpolationCount > 0)
++            effectiveMax = std::min(effectiveMax, _allocatedInterpolationCount);
+ 
+         if (Config::Instance()->FGXeFGInterpolationCount.value_or_default() > effectiveMax)
+         {
+@@ -1285,6 +1320,8 @@ bool XeFG_Dx12::SetInterpolatedFrameCount(UINT interpolatedFrameCount)
+     int effectiveMax = _maxInterpolationCount;
+     if (XeMfgLoader::AnyEnabledForSession())
+         effectiveMax = std::max(effectiveMax, 5);
++    if (_allocatedInterpolationCount > 0)
++        effectiveMax = std::min(effectiveMax, _allocatedInterpolationCount);
+ 
+     if (effectiveMax > 0 && interpolatedFrameCount > static_cast<unsigned int>(effectiveMax))
+     {
+diff --git a/OptiScaler/framegen/xefg/XeFG_Dx12.h b/OptiScaler/framegen/xefg/XeFG_Dx12.h
+index 3a7b35d..617f8dc 100644
+--- a/OptiScaler/framegen/xefg/XeFG_Dx12.h
++++ b/OptiScaler/framegen/xefg/XeFG_Dx12.h
+@@ -19,6 +19,9 @@ class XeFG_Dx12 : public virtual IFGFeature_Dx12
+     xefg_swapchain_handle_t _swapChainContext = nullptr;
+     xefg_swapchain_handle_t _fgContext = nullptr;
+ 
++    int _allocatedInterpolationCount = 0;
++    void ResolveInitCapacity(xefg_swapchain_d3d12_init_params_t& params, const DXGI_SWAP_CHAIN_DESC1& desc);
++
+     uint32_t _width = 0;
+     uint32_t _height = 0;
+     bool _infiniteDepth = false;
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+index 4d6d0e3..6cfff75 100644
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -1269,7 +1269,7 @@ sl::Result StreamlineHooks::hkslDLSSGSetOptions(const sl::ViewportHandle& viewpo
+         if (result == sl::Result::eOk)
+         {
+             const auto previousMode = state.dlssgLastSetMode;
+-            if (state.activeFgOutput == FGOutput::XeFG)
++            if (state.activeFgOutput == FGOutput::XeFG && state.activeFgInput == FGInput::DLSSG)
+             {
+                 static bool initialSyncDone = false;
+                 const uint32_t targetCount =
+diff --git a/OptiScaler/upscalers/xess/XeSSFeature_Dx12.cpp b/OptiScaler/upscalers/xess/XeSSFeature_Dx12.cpp
+index 3630994..d78135b 100644
+--- a/OptiScaler/upscalers/xess/XeSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/xess/XeSSFeature_Dx12.cpp
+@@ -1,4 +1,4 @@
+-#include <pch.h>
++﻿#include <pch.h>
+ #include <Config.h>
+ 
+ #include "XeSSFeature_Dx12.h"
+@@ -169,7 +169,7 @@ bool XeSSFeatureDx12::EvaluateInternal(ID3D12GraphicsCommandList* InCommandList,
+         }
+     }
+ 
+-    if (!AutoExposure())
++    if ((_xessInitFlags & XESS_INIT_FLAG_EXPOSURE_SCALE_TEXTURE) != 0)
+     {
+         if (InParameters->Get(NVSDK_NGX_Parameter_ExposureTexture, &params.pExposureScaleTexture) !=
+             NVSDK_NGX_Result_Success)

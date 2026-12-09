@@ -1,0 +1,33 @@
+# Runtime binário deve ser distribuído por Releases, não pelo Git.
+*.dll
+*.exe
+*.pyd
+*.lib
+*.pdb
+*.obj
+*.zip
+*.cat
+*.spv
+*.safetensors
+*.pyc
+**/__pycache__/
+/dist/
+/backups/
+/components/
+/integrations/
+/component-transactions/
+/integration-state.json
+/nr-0.0.8/work/windows-profile.json
+/nr-0.0.8/work/windows-games.json
+/nr-0.0.8/work/nr_settings.json*
+/nr-0.0.8/work/nr_trigger
+/nr-0.0.8/work/windows-wizard/
+/nr-0.0.8/work/mlxw/
+*.log
+DLSS-NR-report*.json
+
+# Python embarcado e dependências completas ficam no asset executável.
+/nr-0.0.8/python/*
+!/nr-0.0.8/python/LICENSE.txt
+!/nr-0.0.8/python/NR-PYTHON.json
+!/nr-0.0.8/python/python314._pth

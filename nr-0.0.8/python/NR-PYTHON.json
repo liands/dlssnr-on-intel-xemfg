@@ -1,0 +1,12 @@
+{
+  "python": "3.14.10",
+  "packages": {
+    "numpy": "2.5.4",
+    "safetensors": "0.8.0"
+  },
+  "sha256": {
+    "python-3.14.10-embed-amd64.zip": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+    "numpy-2.5.4-cp314-cp314-win_amd64.whl": "2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3",
+    "safetensors-0.8.0-cp310-abi3-win_amd64.whl": "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "version": "0.0.8",
+  "source_commit": "192fdfabf6a669fb3bfe489c2aef39e1e74399be",
+  "platform": "windows",
+  "windows_wizard": true,
+  "dxvk": "3.1.1",
+  "python": "3.14.10",
+  "python_packages": {
+    "numpy": "2.5.4",
+    "safetensors": "0.8.0"
+  }
+}

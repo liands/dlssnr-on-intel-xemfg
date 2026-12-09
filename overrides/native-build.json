@@ -1,0 +1,14 @@
+{
+  "sha256": "bad7ad59c1066cc0bec83e373a79d242fbcfda37d3d514679be38ca3268970bc",
+  "upstream": "ShyVortex/OptiScaler-NR-PreSR-MFG",
+  "tag": "v0.10.6",
+  "commit": "b3c3bcad3cd4b22db2020ec0ecdd0493b86f94b6",
+  "local_fixes": [
+    "Native allocation validation and SDK maximum fallback",
+    "Streamline DLSSG options only control DLSSG-owned XeFG",
+    "XeSS exposure texture follows initialization flags"
+  ],
+  "compiler": "MSVC 14.52.37025 x64 / toolset v145",
+  "corresponding_source": "sources/OptiScaler-v0.10.6-corresponding-source.zip",
+  "source_notes": "sources/SOURCES.md"
+}
