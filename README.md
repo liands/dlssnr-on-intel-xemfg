@@ -10,6 +10,26 @@ O backend XeMFG utiliza o OptiScaler **v0.10.10 com correções locais**.
 Mods gráficos continuam sujeitos a incompatibilidades específicas de cada jogo;
 esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
 
+## Comparativo visual no AILA
+
+**Jogo de referência:** AILA em **ultrawide**, com **preset ÉPICO** e
+**FSR no modo Qualidade**. Capturas fornecidas por **Liands** para comparação visual do NR.
+
+Em cada par, a primeira imagem está **com NR** e a segunda **sem NR**.
+Clique nas imagens para abrir os arquivos originais em tamanho completo.
+
+### Cena 1 — Quarto
+
+| Com NR | Sem NR |
+|---|---|
+| [![AILA: quarto com NR, ultrawide, preset ÉPICO e FSR Qualidade](docs/images/aila-quarto-com-nr.jpg)](docs/images/aila-quarto-com-nr.jpg) | [![AILA: quarto sem NR, ultrawide, preset ÉPICO e FSR Qualidade](docs/images/aila-quarto-sem-nr.jpg)](docs/images/aila-quarto-sem-nr.jpg) |
+
+### Cena 2 — Varanda
+
+| Com NR | Sem NR |
+|---|---|
+| [![AILA: varanda com NR, ultrawide, preset ÉPICO e FSR Qualidade](docs/images/aila-varanda-com-nr.png)](docs/images/aila-varanda-com-nr.png) | [![AILA: varanda sem NR, ultrawide, preset ÉPICO e FSR Qualidade](docs/images/aila-varanda-sem-nr.png)](docs/images/aila-varanda-sem-nr.png) |
+
 ## DLL da NVIDIA
 
 **Esta distribuição pública não inclui DLLs da NVIDIA nem pesos de modelos extraídos.**
