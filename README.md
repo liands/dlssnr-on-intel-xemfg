@@ -13,7 +13,7 @@ esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
 ## Comparativo visual no AILA
 
 **Jogo de referência:** AILA em **ultrawide**, com **preset ÉPICO** e
-**FSR no modo Qualidade**. Capturas fornecidas por **Liands** para comparação visual do NR.
+**FSR no modo Qualidade**.
 
 Em cada par, a primeira imagem está **com NR** e a segunda **sem NR**.
 Clique nas imagens para abrir os arquivos originais em tamanho completo.
@@ -30,11 +30,9 @@ Clique nas imagens para abrir os arquivos originais em tamanho completo.
 |---|---|
 | [![AILA: varanda com NR, ultrawide, preset ÉPICO e FSR Qualidade](docs/images/aila-varanda-com-nr.png)](docs/images/aila-varanda-com-nr.png) | [![AILA: varanda sem NR, ultrawide, preset ÉPICO e FSR Qualidade](docs/images/aila-varanda-sem-nr.png)](docs/images/aila-varanda-sem-nr.png) |
 
-## DLL da NVIDIA
+## DLL DLSS 5
 
-**Esta distribuição pública não inclui DLLs da NVIDIA nem pesos de modelos extraídos.**
-Para usar NR, forneça sua própria cópia legítima e compatível de `nvngx_dlssnr.dll`
-e selecione-a em **Sua DLL da NVIDIA**.
+**Forneça sua própria cópia legítima e compatível de `nvngx_dlssnr.dll`.
 
 ## Baixar e abrir
 
