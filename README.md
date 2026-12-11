@@ -4,8 +4,8 @@ Aplicativo Windows que reúne a instalação do **Neural Rendering (NR) para Int
 e a instalação opcional de **XeMFG**, com interface em português brasileiro.
 Integração local do Painel DLSS NR + XeMFG e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 
-Versão desta distribuição: **0.0.8-0.1** — base NR **0.0.8** e integração NR + XeMFG **0.1**.
-O backend XeMFG utiliza o OptiScaler **v0.10.6 com correções locais**.
+Versão desta distribuição: **0.0.8-0.2** — base NR **0.0.8** e integração NR + XeMFG **0.2**.
+O backend XeMFG utiliza o OptiScaler **v0.10.10 com correções locais**.
 É a base principal testada localmente, sem a instrumentação experimental de latência.
 Mods gráficos continuam sujeitos a incompatibilidades específicas de cada jogo;
 esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
@@ -19,7 +19,7 @@ e selecione-a em **Sua DLL da NVIDIA**.
 ## Baixar e abrir
 
 1. [Neste repositório](https://github.com/liands/dlssnr-on-intel-xemfg), abra **[Releases](https://github.com/liands/dlssnr-on-intel-xemfg/releases/latest) → Assets** e baixe
-   **`DLSS-NR-on-Intel-XeMFG-0.0.8-0.1-Windows-x64.zip`**.
+   **`DLSS-NR-on-Intel-XeMFG-0.0.8-0.2-Windows-x64.zip`**.
    O botão verde **Code → Download ZIP** fornece os fontes, sem os binários necessários.
 2. Extraia **todo** o pacote para uma pasta permanente e gravável, por exemplo
    `C:\Games\DLSS-NR-XeMFG`. Não execute de dentro do ZIP.
@@ -101,6 +101,33 @@ O teto efetivo depende da GPU/runtime e pode ser menor que o solicitado. A B580
 foi validada localmente em 3×; 4× não é apresentado como validado em partida longa.
 FPS apresentado com FG não representa a mesma taxa de atualização da simulação ou
 a mesma resposta de entrada de FPS reais equivalentes.
+
+## Painel End: português, XeMFG e FSR
+
+O painel no jogo possui seletor **English / Português**, independente do idioma
+da janela do instalador. Escolha o idioma e use **Salvar configurações** no
+rodapé do próprio painel para persistir a escolha.
+
+A edição Intel Arc oferece **XeFG/XeMFG como principal**, **FSR 3.1 FG (2×)** como
+alternativa e desligado. Para trocar o motor, selecione **Motor de FG (reiniciar)**,
+salve e reinicie o jogo. Os blocos exclusivos de RTX/Smooth Motion ficam ocultos;
+entradas DLSSG/Streamline/NVNGX necessárias à compatibilidade são preservadas.
+FSR FG é uma alternativa de saída; a entrada FSR 3.1 usada pelo instalador continua
+sendo uma exigência separada de compatibilidade do jogo.
+
+Com XeMFG e Source=OptiScaler, a v0.10.10 também oferece:
+
+- **MFG dinâmico**: escolhe a quantidade de quadros para alcançar o FPS alvo,
+  respeitando o teto escolhido e a capacidade alocada pela GPU/runtime. Alvo 0
+  usa a taxa de atualização da tela. Desligado por padrão.
+- **Forçar recomposição da interface**: usa uma imagem sem HUD quando o HUDFix
+  consegue capturá-la. Depende do jogo e pode reduzir cintilação; não garante sua
+  eliminação. Desligado por padrão e sujeito aos bloqueios de compatibilidade.
+- **Off no slider do multiplicador**: pausa o FG na sessão atual, preservando a
+  quantidade salva. É diferente de desligar o motor no seletor e salvar/reiniciar.
+
+O aviso inicial **DLSS Unlocked** foi mantido. A implementação e os créditos dos
+projetos originais continuam identificados abaixo e nas licenças.
 
 ## Usar os dois e remover separadamente
 

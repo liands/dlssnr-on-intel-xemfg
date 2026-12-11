@@ -13,6 +13,7 @@ Este documento organiza as atribuições; não substitui seus termos.
 | NumPy/safetensors e dependências | Licenças nos respectivos diretórios *.dist-info do Python |
 | DXVK | zlib; nr-0.0.8/dxvk/LICENSE e arquivos originais |
 | Dear ImGui/FidelityFX e contribuições NR | Arquivos em nr-0.0.8/licenses/ |
+| AMD FidelityFX FSR 3.1 FG (runtime DX12) | MIT; dlss-unlocked/Licenses/FidelityFX-SDK-LICENSE.txt |
 | Intel XeSS/XeSS-FG/XeLL | Termos próprios em dlss-unlocked/Licenses/Intel_XeSS_LICENSE.txt e XeSS_LICENSE.txt |
 | Microsoft DirectX/D3D12Core | dlss-unlocked/Licenses/DirectX_LICENSE.txt |
 

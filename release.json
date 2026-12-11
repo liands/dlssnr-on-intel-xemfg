@@ -1,16 +1,22 @@
 {
   "name": "DLSS NR on Intel + XeMFG",
   "nr_version": "0.0.8",
-  "integration_revision": "2026.12.09",
+  "integration_revision": "2026.12.11",
   "platform": "windows-x64",
   "maintainer": "Liands",
-  "optiscaler_tag": "v0.10.6",
-  "optiscaler_commit": "b3c3bcad3cd4b22db2020ec0ecdd0493b86f94b6",
+  "optiscaler_tag": "v0.10.10",
+  "optiscaler_commit": "2680903551435786f30c0c8ac562bcb5b882ea7e",
   "nvidia_binaries_included": false,
   "model_weights_included": false,
-  "optiscaler_sha256": "bad7ad59c1066cc0bec83e373a79d242fbcfda37d3d514679be38ca3268970bc",
+  "optiscaler_sha256": "1e02466e17ca6d765b76ae9bc4a2e2f78eb8a54a2f39960bf1dde5942ac2dafc",
   "diagnostic_optimization_build": false,
-  "version": "0.0.8-0.1",
-  "integration_version": "0.1",
-  "release_tag": "0.0.8-0.1"
+  "version": "0.0.8-0.2",
+  "integration_version": "0.2",
+  "release_tag": "0.0.8-0.2",
+  "native_source_commit": "1183ee03eaa3a195eef80fec88078c0c5b7f3c5b",
+  "menu_languages": [
+    "en",
+    "pt-BR"
+  ],
+  "framegen_ui_edition": "intel-arc"
 }

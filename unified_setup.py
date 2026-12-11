@@ -15,7 +15,8 @@ import shutil
 import sys
 import time
 
-COMPANIONS = ('libxess.dll', 'libxess_fg.dll', 'libxell.dll', 'D3D12Core.dll')
+LEGACY_COMPANIONS = ('libxess.dll', 'libxess_fg.dll', 'libxell.dll', 'D3D12Core.dll')
+COMPANIONS = (*LEGACY_COMPANIONS, 'amd_fidelityfx_dx12.dll')
 GAME_SCOPE = ('dlss-nr', 'OptiScaler', 'dxgi.dll', 'OptiScaler.ini',
               'amd_fidelityfx_dx12.dll', 'amd_fidelityfx_dx12_nr_orig.dll',
               'nr-xess.txt', 'nr-xess.log')
@@ -83,6 +84,27 @@ def optiscaler_payload(root, package):
         raise ValueError('Native OptiScaler overlay hash verification failed')
     return payload
 
+def companion_payloads(root, package):
+    """Validate source companions; installed ownership is recorded separately per game."""
+    manifest = Path(root) / 'overrides' / 'native-build.json'
+    expected = {}
+    if manifest.is_file():
+        no_links(manifest, recursive=False)
+        expected = json.loads(manifest.read_text(encoding='utf-8')).get('companion_sha256', {})
+        if expected and (not isinstance(expected, dict) or set(expected) != set(COMPANIONS)):
+            raise ValueError('Incomplete FG companion integrity manifest')
+    paths = []
+    for name in COMPANIONS:
+        path = Path(package) / 'OptiScaler' / name
+        no_links(path, recursive=False)
+        if not path.is_file():
+            raise ValueError('Missing FG companion: ' + str(path))
+        if expected and sha(path) != expected[name]:
+            raise ValueError('FG companion hash verification failed: ' + name)
+        paths.append(path)
+    return tuple(paths)
+
+
 def scoped_remove(root, name, allowed):
     root = Path(root).resolve()
     if name not in allowed or Path(name).name != name:
@@ -112,7 +134,7 @@ def render_ini(template, multiplier, enabled=True):
         'DlssNr': {'Enabled': 'false', 'UnlockGameNR': 'false', 'Preload': 'false'},
         'Inputs': {'EnableFfxInputs': 'true', 'UseFfxInputs': 'true'},
         'Libraries': {'OptiDllPath': 'OptiScaler', 'XeSSPath': 'OptiScaler'},
-        'Menu': {'ShortcutKey': '0x23'},  # End; NR keeps Insert/Home.
+        'Menu': {'ShortcutKey': '0x23', 'IntelArcFgUi': 'true'},  # End; NR keeps Insert/Home.
         'Log': {'LogToFile': 'true'},
     }
     if type(enabled) is not bool:
@@ -227,7 +249,7 @@ class Integration:
             raise ValueError('No compatible FidelityFX API input found. This first version requires a DX12 game with FSR 3.1 API; DX12 alone is insufficient.')
         optiscaler_payload(self.root, self.package)
         for p in (self.nr / 'nr_xess.dll', self.package / 'dxgi.dll',
-                  *[self.package / 'OptiScaler' / f for f in COMPANIONS]):
+                  *companion_payloads(self.root, self.package)):
             if not p.is_file() or self.core.pe_architecture(p) != 'x64':
                 raise ValueError(f'Missing or non-x64 dependency: {p}')
         missing = set(self.core.pe_exports(self.package / 'OptiScaler/libxess.dll') or []) - set(self.core.pe_exports(self.nr / 'nr_xess.dll') or [])

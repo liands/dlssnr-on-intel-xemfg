@@ -1,14 +1,61 @@
 {
-  "sha256": "bad7ad59c1066cc0bec83e373a79d242fbcfda37d3d514679be38ca3268970bc",
+  "sha256": "1e02466e17ca6d765b76ae9bc4a2e2f78eb8a54a2f39960bf1dde5942ac2dafc",
   "upstream": "ShyVortex/OptiScaler-NR-PreSR-MFG",
-  "tag": "v0.10.6",
-  "commit": "b3c3bcad3cd4b22db2020ec0ecdd0493b86f94b6",
+  "tag": "v0.10.10",
+  "commit": "2680903551435786f30c0c8ac562bcb5b882ea7e",
   "local_fixes": [
     "Native allocation validation and SDK maximum fallback",
     "Streamline DLSSG options only control DLSSG-owned XeFG",
-    "XeSS exposure texture follows initialization flags"
+    "XeSS exposure texture follows initialization flags",
+    "English/Portuguese in-game panel with original widget IDs preserved",
+    "Intel Arc FG interface: XeFG/XeMFG primary, FSR alternative, disk-only engine switch pending restart",
+    "Dynamic MFG ceiling respects SDK-validated native allocation capacity"
   ],
   "compiler": "MSVC 14.52.37025 x64 / toolset v145",
-  "corresponding_source": "sources/OptiScaler-v0.10.6-corresponding-source.zip",
+  "native_source_commit": "1183ee03eaa3a195eef80fec88078c0c5b7f3c5b",
+  "source_base_commit": "2680903551435786f30c0c8ac562bcb5b882ea7e",
+  "menu_languages": [
+    "en",
+    "pt-BR"
+  ],
+  "menu_language_setting": "[Menu] Language=en / pt-BR; persist with Save Settings",
+  "game_specific_build": false,
+  "diagnostic_optimization_build": false,
+  "corresponding_source": "sources/OptiScaler-v0.10.10-intel-arc-fg-corresponding-source.zip",
+  "corresponding_source_sha256": "1b405d4de7a7ea5a31e8dfe8d6df851fd31dd5cc7ee8de86a145cd1f5823bda6",
+  "native_source_patch": "sources/OptiScaler-local-fixes.patch",
+  "compile_flags": [
+    "/execution-charset:utf-8"
+  ],
+  "native_working_tree_changes_included": false,
+  "source_note": "v0.10.10 + stable B580 fixes + EN/PT + opt-in Arc FG UI; NR on Intel and compatibility inputs preserved",
+  "framegen_ui_edition": "intel-arc",
+  "framegen_ui_setting": "[Menu] IntelArcFgUi=true; engine selection applies after Save Settings and restart",
+  "framegen_choices": [
+    "xefg",
+    "fsrfg",
+    "off"
+  ],
+  "default_framegen": "xefg",
+  "companion_sha256": {
+    "libxess.dll": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7",
+    "libxess_fg.dll": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27",
+    "libxell.dll": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7",
+    "D3D12Core.dll": "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24",
+    "amd_fidelityfx_dx12.dll": "12a5081257ec95b0b53ad51b4a87fb3c03f97fe0bbb59f9496968f8d50ef93a6"
+  },
+  "fsr_runtime": {
+    "path": "dlss-unlocked/OptiScaler/amd_fidelityfx_dx12.dll",
+    "sha256": "12a5081257ec95b0b53ad51b4a87fb3c03f97fe0bbb59f9496968f8d50ef93a6",
+    "family": "FidelityFX FSR 3.1 FG, 2x",
+    "license": "dlss-unlocked/Licenses/FidelityFX-SDK-LICENSE.txt"
+  },
+  "file_version": "0.10.10.0",
+  "menu_catalog_entries": 1177,
+  "optional_features": {
+    "DynamicMFG": false,
+    "ForceUIRecomposition": false
+  },
+  "previous_payload_sha256": "3e55a70573b1f1c54efb4799d4b2ab64090876ec8bf0920817353fa4de8afb6c",
   "source_notes": "sources/SOURCES.md"
 }

@@ -1,28 +1,26 @@
 # Verificações desta distribuição
 
-Preparação em 09/12/2026, a partir da base principal NR 0.0.8 + OptiScaler corrigido.
+Atualização 0.0.8-0.2 em 11/12/2026, NR 0.0.8 + OptiScaler v0.10.10.
 
-- 54 testes Python passaram: 48 regressões do integrador/componentes e seis testes de distribuição.
-- As regressões simulam instalação, remoção independente e recuperação em arquivos temporários.
-- Primeira execução sem perfil/jogo/modelos e resolução de caminhos relativos foram verificadas.
-- Um teste de realocação usa outra pasta temporária com espaços e sinal +, sem depender do diretório do autor.
-- Interface WPF carregada: 131 controles nomeados e 276 chaves nos cinco idiomas EN/PT/ZH/RU/ES.
-- Prévia WPF renderizada e inspecionada; o caminho usado na demonstração é fictício.
-- DLL OptiScaler idêntica à baseline principal por SHA256; a instrumentação de latência não foi incluída.
-- Foram verificados shaders exigidos, quatro DLLs companheiras FG, licenças e fontes correspondentes.
-- Os fontes exportados cobrem os arquivos de compilação/include disponíveis referenciados pelo projeto nativo.
-- A árvore pública e os textos do arquivo de fontes foram examinados para caminhos locais da instalação do autor.
-- Não há DLL NVIDIA de modelos, pesos extraídos, perfil pessoal, inventário de jogos ou backups de instalações.
-- O .gitignore foi verificado para impedir rastreamento dos arquivos acima de 100 MiB presentes no pacote.
-- O ZIP final possui checksum SHA256; seus arquivos são conferidos também pelo manifesto SHA256SUMS.txt.
+A base privada equivalente foi compilada em Release/x64 com MSVC v145. Passaram
+56 suítes C++ e 84 testes Python do integrador/atualizador. Foram conferidas 938
+exportações, imports, 1.177 traduções UTF-8 e os fontes correspondentes ao binário.
+Os runtimes Intel existentes permaneceram iguais; FSR 3.1 FG inclui runtime AMD
+e licença MIT. A DLL pública é idêntica ao build validado por SHA256.
 
-## Limites
+O usuário confirmou funcionamento normal no AILA DX12 / Intel Arc B580, incluindo
+NR + XeMFG e painel Português na v0.10.10. Isso valida a base nesse cenário, sem
+certificar qualquer jogo, GPU ou multiplicador. Os recursos opcionais MFG dinâmico,
+recomposição da HUD e pausa em sessão não tiveram certificação individual em jogo.
+Não houve novo benchmark de FPS/latência nem promessa de redução de input lag.
 
-Não foi instalada esta cópia em outro computador, nem feita nova instalação em jogo real nesta etapa.
-A validação anterior do AILA/B580 pertence à base de execução usada, não a uma campanha universal de testes.
-NR continua exigindo a DLL compatível fornecida pelo usuário e extração local dos modelos.
-Não se afirma ganho de FPS real por NR, redução de input lag, compatibilidade universal ou estabilidade garantida.
-A cópia de otimização XeMFG e seus diagnósticos ficaram fora deste lançamento.
+As verificações específicas da árvore pública incluem caminhos relativos,
+realocação para diretório com espaços e +, estado inicial sem jogo selecionado,
+instalação/configuração/restauração de FG com a DLL real em jogo fictício, integridade
+do pacote e ausência de DLL NVIDIA, pesos, perfis e estados pessoais. O relatório
+final desta preparação fica em docs/PACKAGE-VALIDATION.json.
 
-Os logs detalhados da preparação ficam no ambiente de desenvolvimento do mantenedor, fora do pacote público,
-pois podem conter caminhos do computador utilizado nos testes.
+O pacote executável inclui Python e dependências; Code / Download ZIP fornece os
+fontes e não é o pacote de uso. NR exige DLL compatível fornecida pelo usuário e
+extração local. Testes não extraíram modelos nem incluíram pesos ou DLL NVIDIA.
+Logs internos completos ficam fora da distribuição; podem conter caminhos locais.

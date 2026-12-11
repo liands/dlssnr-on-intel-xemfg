@@ -168,14 +168,27 @@ class FrameGeneration:
             self.u.atomic_json(self.state_path, state['prior_state'])
         return {'ok': True, 'message': 'Operação interrompida desfeita; o estado anterior foi recuperado.'}
 
-    def _record(self, backup, multiplier=None, enabled=None):
+    def _installed_companions(self, state):
+        # Older installations never received the optional AMD runtime. Do not require it,
+        # adopt a third-party file, or remove it just because today's payload includes it.
+        names = state.get('companions', self.u.LEGACY_COMPANIONS)
+        if (not isinstance(names, (list, tuple)) or
+                any(not isinstance(name, str) or name not in self.u.COMPANIONS for name in names) or
+                len(set(names)) != len(names) or not set(self.u.LEGACY_COMPANIONS).issubset(names)):
+            raise ValueError('Manifesto de bibliotecas FG inválido; arquivos preservados.')
+        return tuple(names)
+
+    def _record(self, backup, multiplier=None, enabled=None, companions=None):
         previous = self.read_state() or {}
-        # A transaction marker may replace the visible state; the caller supplies the FG options.
+        # A transaction marker may replace the visible state; keep its original ownership scope.
+        original = previous.get('prior_state') or previous
+        owned = tuple(companions) if companions is not None else self._installed_companions(original)
+        # The caller supplies the FG options.
         state = {'schema_version': 2, 'component': 'framegen', 'status': 'installed',
                  'game': str(self.game_exe), 'nr': str(self.nr), 'backup': backup,
                  'multiplier': multiplier if multiplier is not None else previous.get('multiplier', 3),
                  'fg_enabled': enabled if enabled is not None else previous.get('fg_enabled', True),
-                 'runtime_validated': False,
+                 'runtime_validated': False, 'companions': list(owned),
                  'records': [{'kind': 'game', 'name': name, 'after': self.u.file_map(self.game / name)}
                              for name in ('dxgi.dll', 'OptiScaler.ini')]}
         self.u.atomic_json(self.state_path, state)
@@ -188,7 +201,7 @@ class FrameGeneration:
         if self.u.file_map(self.game / 'dxgi.dll') != expected:
             raise ValueError('A DLL de FG foi alterada por outro programa.')
         has_nr = self.nr_present()
-        for name in self.u.COMPANIONS:
+        for name in self._installed_companions(state):
             target = self.game / 'OptiScaler' / name
             if name == 'libxess.dll' and has_nr:
                 if self.u.sha(target) != self.u.sha(self.nr / 'nr_xess.dll'):
@@ -210,7 +223,7 @@ class FrameGeneration:
                   if not p.is_relative_to(self.game / 'OptiScaler') and required.issubset(set(self.core.pe_exports(p) or []))]
         if not inputs:
             raise UnsupportedGame('Não foi encontrada entrada FidelityFX API compatível com FSR 3.1.')
-        for path in (self.u.optiscaler_payload(self.root, self.package), *[self.package / 'OptiScaler' / n for n in self.u.COMPANIONS]):
+        for path in (self.u.optiscaler_payload(self.root, self.package), *self.u.companion_payloads(self.root, self.package)):
             self.u.no_links(path, recursive=False)
             if not path.is_file() or self.core.pe_architecture(path) != 'x64':
                 raise ValueError('Componente FG ausente ou incompatível: ' + str(path))
@@ -250,7 +263,7 @@ class FrameGeneration:
                     trigger.unlink(missing_ok=True)
                 else:
                     trigger.write_bytes(trigger_before)
-            self._record(backup, multiplier, enabled)
+            self._record(backup, multiplier, enabled, companions=self.u.COMPANIONS)
         return {'ok': True, 'message': 'Frame Generation instalado. ' + ('NR existente preservado e reencadeado.' if has_nr else 'NR não foi instalado nem ativado.')}
 
     def restore(self):
@@ -259,12 +272,13 @@ class FrameGeneration:
             return self.recover()
         self.guard()
         has_nr = self._validate_payload()
+        companions = self._installed_companions(state)
         trigger = self.nr / 'work/nr_trigger'
         trigger_before = trigger.read_bytes() if trigger.exists() else None
         with self.transaction('fg-remove') as backup:
             if has_nr:
                 self._require(self.core.uninstall(self.profile), 'Desencadear NR existente')
-            for name in self.u.COMPANIONS:
+            for name in companions:
                 self.u.scoped_remove(self.game / 'OptiScaler', name, self.u.COMPANIONS)
             folder = self.game / 'OptiScaler'
             if not any(folder.iterdir()):

@@ -1,0 +1,22 @@
+{
+  "version": "0.0.8-0.2",
+  "nr_version": "0.0.8",
+  "optiscaler": "0.10.10.0",
+  "dll_sha256": "1e02466e17ca6d765b76ae9bc4a2e2f78eb8a54a2f39960bf1dde5942ac2dafc",
+  "native_source_commit": "1183ee03eaa3a195eef80fec88078c0c5b7f3c5b",
+  "public_distribution_tests": 70,
+  "tests_passed": true,
+  "portable_paths_and_first_run_checked": true,
+  "real_dll_isolated_install_configure_restore": true,
+  "real_game_executed_by_packager": false,
+  "runtime_nr_installer_called_in_fg_only_test": false,
+  "primary_fg": "XeFG/XeMFG",
+  "alternative_fg": "FSR 3.1 FG 2X",
+  "menu_languages": [
+    "en",
+    "pt-BR"
+  ],
+  "backend_gameplay_reference": "AILA DX12 / Intel Arc B580; user confirmed normal NR+XeMFG and Portuguese panel",
+  "optional_features_individually_gameplay_certified": false,
+  "new_fps_or_latency_benchmark": false
+}

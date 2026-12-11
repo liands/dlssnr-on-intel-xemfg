@@ -1,7 +1,7 @@
 # Publicar no GitHub
 
 Repositório desta distribuição: https://github.com/liands/dlssnr-on-intel-xemfg.
-Tag do lançamento inicial: `0.0.8-0.1`.
+Lançamento atual: `0.0.8-0.2`. A Release anterior `0.0.8-0.1` permanece disponível.
 
 ## Repositório
 
@@ -17,11 +17,11 @@ pelo navegador a 25 MiB. Consulte a
 
 ## Assets do lançamento
 
-1. Publique `dist/DLSS-NR-on-Intel-XeMFG-0.0.8-0.1-Windows-x64.zip`.
+1. Publique `dist/DLSS-NR-on-Intel-XeMFG-0.0.8-0.2-Windows-x64.zip`.
 2. Publique o arquivo SHA256 correspondente, também em `dist/`.
-3. Disponibilize `sources/OptiScaler-v0.10.6-corresponding-source.zip` e o patch
+3. Disponibilize `sources/OptiScaler-v0.10.10-intel-arc-fg-corresponding-source.zip` e o patch
    no mesmo lançamento; os fontes também acompanham o ZIP completo.
-4. Na descrição, indique NR 0.0.8, integração 0.1 (versão completa 0.0.8-0.1), Windows x64,
+4. Na descrição, indique NR 0.0.8, integração 0.2 (versão completa 0.0.8-0.2), Windows x64,
    requisitos e necessidade de DLL NVIDIA própria para NR. Não anuncie suporte
    universal, ganho de FPS real pelo NR ou otimização de input lag já comprovada.
 
