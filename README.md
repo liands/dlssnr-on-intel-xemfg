@@ -32,7 +32,7 @@ Clique nas imagens para abrir os arquivos originais em tamanho completo.
 
 ## DLL DLSS 5
 
-**Forneça sua própria cópia legítima e compatível de `nvngx_dlssnr.dll`.
+**Forneça sua própria cópia legítima e compatível de `nvngx_dlssnr.dll`.**
 
 ## Baixar e abrir
 
