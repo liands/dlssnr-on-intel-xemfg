@@ -5,8 +5,8 @@ e a instalação opcional de **XeMFG**, com interface em português brasileiro.
 Integração local do Painel DLSS NR + XeMFG e tradução para português: **LDReviewsGames**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 
 Versão desta distribuição: **0.0.9.5-0.3** — base NR **0.0.9.5** e integração NR + XeMFG **0.3**.
-O backend XeMFG utiliza o OptiScaler **v0.10.19 com correções locais**.
-É a base principal testada localmente, sem a instrumentação experimental de latência. O NR0.0.9.5 é pré-release no upstream; esta é a combinação validada localmente no AILA/B580.
+O backend XeMFG utiliza o OptiScaler **v0.10.19 com correções e otimizações**.
+É a base principal testada localmente, sem a instrumentação experimental de latência. O NR0.0.9.5 é pré-release no upstream; esta é a combinação validada localmente com a Arc B580.
 Mods gráficos continuam sujeitos a incompatibilidades específicas de cada jogo;
 esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
 
