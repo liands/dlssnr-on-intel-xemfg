@@ -1,0 +1,286 @@
+#version 450
+#ifdef NR_DIVIDE_F64
+#extension GL_ARB_gpu_shader_fp64 : require   /* the division below, per driver */
+#endif
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_scalar_block_layout : require
+
+// Device pixels -> NHWC16 features, without a host image or feature tensor.
+// The operation order is nr_decode8 / nr_daemon.resample / nr_features_half.
+// Noise is a persistent exact reference table, uploaded once for each extent and
+// frame index. Shader log/sin/cos do not reproduce NumPy's half bits reliably.
+#include "publish.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Raw {
+    uint v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer RGB {
+    float v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer U32RO {
+    uint v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 2) readonly buffer Noise {
+    float16_t v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer FeaturesU4 {
+    uvec4 v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer RGBOutput {
+    float v[];
+};
+shared uint s_buf[16][128];
+
+// 104 bytes. Explicit scalar members keep the C ABI independent of vec3 padding.
+// style, tone, structure, skin and automatic are feature channels 10-14 as the host computed
+// them (nr_frame.feature_lanes): skin and automatic are the automatic mask's lanes, -1 with
+// the mask off, and structure is 1 with it on.
+layout(push_constant, std430) uniform Push {
+    uint64_t raw, history, features, noise;
+    uint source_w, source_h, left, top, active_w, active_h, inner_w, inner_h;
+    uint network_w, network_h, flags;
+    float ratio_y;
+    float style, tone, structure, ratio_x;
+    float skin, automatic;
+} p;
+
+float decoded_byte(uint value) {
+    // Vulkan OpFDiv permits a small error even with precise. For the 256 codec
+    // values, value/255 has a period-8 repeating binary expansion (value * 0x01010101),
+    // so the 24-bit significand and rounding bit come straight from a shift, no division.
+    if (value == 0u) return 0.0;
+    uint highest = uint(findMSB(value));
+    uint repeated = value * 0x01010101u;
+    uint mantissa = (repeated >> (highest + 1u)) + ((repeated >> highest) & 1u);
+    return uintBitsToFloat(((highest + 119u) << 23u) + (mantissa - 0x800000u));
+}
+
+#include "image_mask.glsl"
+
+vec3 source_rgb(uint y, uint x) {
+    if ((p.flags & 4u) != 0u) {
+        uint base = ((p.top + y) * p.source_w + p.left + x) * 3u;
+        RGB src = RGB(p.raw);
+        return vec3(src.v[base], src.v[base + 1u], src.v[base + 2u]);
+    }
+    uint word = Raw(p.raw).v[(p.top + y) * p.source_w + p.left + x];
+    /* TEN=16: A2B10G10R10, red in the low ten bits, decoded as nr_daemon.decode does. */
+    if ((p.flags & 16u) != 0u)
+        return vec3(decoded_ten(word & 1023u),
+                    decoded_ten((word >> 10u) & 1023u),
+                    decoded_ten((word >> 20u) & 1023u));
+    float b0 = decoded_byte(word & 255u);
+    float b1 = decoded_byte((word >> 8u) & 255u);
+    float b2 = decoded_byte((word >> 16u) & 255u);
+    return ((p.flags & 1u) != 0u) ? vec3(b2, b1, b0) : vec3(b0, b1, b2);
+}
+
+// A separable bilinear resize rounds to float32 between the axes. In particular,
+// never replace these two multiplies plus add with mix() or a contracted FMA.
+vec3 bilinear_mix(vec3 s0, vec3 s1, float other, float weight) {
+    precise float a0 = s0.x * other, b0 = s1.x * weight, r0 = a0 + b0;
+    precise float a1 = s0.y * other, b1 = s1.y * weight, r1 = a1 + b1;
+    precise float a2 = s0.z * other, b2 = s1.z * weight, r2 = a2 + b2;
+    return vec3(r0, r1, r2);
+}
+
+float area_divide(float total, float count) {
+    // OpFDiv may be one ULP off on Intel. A fused residual refines the quotient
+    // back to the native CPU result. Count stays runtime-visible from extents;
+    // constant-divisor folding can otherwise defeat this correction. With
+    // NR_DIVIDE_F64 (Mesa, where the residual is not kept exact) the quotient is
+    // taken through double instead, as image_compose.comp's divide.
+#ifdef NR_DIVIDE_F64
+    return float(double(total) / double(count));
+#else
+    precise float quotient = total / count;
+    precise float error = fma(-quotient, count, total);
+    precise float refined = quotient + error / count;
+    return refined;
+#endif
+}
+
+vec3 inner_rgb(uint y, uint x) {
+    if (p.active_h == p.inner_h && p.active_w == p.inner_w)
+        return source_rgb(y, x);
+    if (p.active_h > p.inner_h && p.active_w > p.inner_w &&
+        p.active_h % p.inner_h == 0u && p.active_w % p.inner_w == 0u) {
+        uint fy = p.active_h / p.inner_h, fx = p.active_w / p.inner_w;
+        vec3 first = source_rgb(y * fy, x * fx);
+        precise float t0 = first.x, t1 = first.y, t2 = first.z;
+        for (uint dy = 0u; dy < fy; ++dy)
+            for (uint dx = 0u; dx < fx; ++dx)
+                if (dy != 0u || dx != 0u) {
+                    vec3 s = source_rgb(y * fy + dy, x * fx + dx);
+                    t0 = t0 + s.x;
+                    t1 = t1 + s.y;
+                    t2 = t2 + s.z;
+                }
+        float cnt = float(fy * fx);
+        return vec3(area_divide(t0, cnt), area_divide(t1, cnt), area_divide(t2, cnt));
+    }
+    uint y_low = y, y_high = y;
+    precise float y_weight = 0.0, y_other = 1.0;
+    bool scale_y = (p.active_h != p.inner_h);
+    if (scale_y) {
+        precise float ratio = p.ratio_y;
+        precise float centre = (float(y) + 0.5) * ratio - 0.5;
+        y_low = uint(clamp(floor(centre), 0.0, float(p.active_h - 1u)));
+        y_high = min(y_low + 1u, p.active_h - 1u);
+        y_weight = clamp(centre - float(y_low), 0.0, 1.0);
+        y_other = 1.0 - y_weight;
+    }
+    if (p.active_w == p.inner_w)
+        return scale_y ? bilinear_mix(source_rgb(y_low, x), source_rgb(y_high, x), y_other, y_weight)
+                       : source_rgb(y, x);
+    precise float ratio_x = p.ratio_x;
+    precise float centre_x = (float(x) + 0.5) * ratio_x - 0.5;
+    uint x_low = uint(clamp(floor(centre_x), 0.0, float(p.active_w - 1u)));
+    uint x_high = min(x_low + 1u, p.active_w - 1u);
+    precise float x_weight = clamp(centre_x - float(x_low), 0.0, 1.0);
+    precise float x_other = 1.0 - x_weight;
+    vec3 r_low = scale_y
+        ? bilinear_mix(source_rgb(y_low, x_low), source_rgb(y_high, x_low), y_other, y_weight)
+        : source_rgb(y, x_low);
+    vec3 r_high = scale_y
+        ? bilinear_mix(source_rgb(y_low, x_high), source_rgb(y_high, x_high), y_other, y_weight)
+        : source_rgb(y, x_high);
+    return bilinear_mix(r_low, r_high, x_other, x_weight);
+}
+
+uint source_index(uint index, uint extent) {
+    // The vendor's extension is one reflection, then clamped at the origin. A
+    // periodic mirror would change tiny frames padded beyond twice their extent.
+    return index < extent ? index : uint(max(0, 2 * int(extent) - 2 - int(index)));
+}
+
+float scaled_colour(float value) {
+    precise float sampled = half_round(value);
+    precise float centred = half_round(sampled - 0.5);
+    precise float scaled = half_round(centred * 0.125);
+    return scaled;
+}
+
+void main() {
+    uint lx = gl_LocalInvocationID.x;
+    uint ly = gl_LocalInvocationID.y;
+    uint x0 = gl_WorkGroupID.x * 16u;
+    uint gx = x0 + lx;
+    uint gy = gl_WorkGroupID.y * 16u + ly;
+    uint row_px0 = gy * p.network_w + x0;
+    bool full_row = (gy < p.network_h) && (x0 + 16u <= p.network_w);
+    bool do_feat = ((p.flags & 8u) == 0u);
+    bool ok_noise = do_feat && full_row && ((row_px0 & 1u) == 0u) && ((p.noise & 3u) == 0u);
+    bool ok_hist = do_feat && ((p.flags & 2u) != 0u) && (gy < p.inner_h) && (x0 + 16u <= p.inner_w);
+    if (ok_noise) {
+        U32RO n32 = U32RO(p.noise + uint64_t(row_px0) * 6ul);
+        s_buf[ly][lx] = n32.v[lx];
+        if (lx < 8u) s_buf[ly][lx + 16u] = n32.v[lx + 16u];
+    }
+    if (ok_hist) {
+        U32RO h32 = U32RO(p.history + uint64_t(gy * p.inner_w + x0) * 12ul);
+        s_buf[ly][24u + lx] = h32.v[lx];
+        s_buf[ly][40u + lx] = h32.v[lx + 16u];
+        s_buf[ly][56u + lx] = h32.v[lx + 32u];
+    }
+    barrier();
+
+    float n0 = 0.0, n1 = 0.0, n2 = 0.0;
+    float o0 = 0.0, o1 = 0.0, o2 = 0.0;
+    bool valid = (gx < p.network_w) && (gy < p.network_h);
+    uint pixel = gy * p.network_w + gx;
+    uint y = valid ? source_index(gy, p.inner_h) : 0u;
+    uint x = valid ? source_index(gx, p.inner_w) : 0u;
+
+    if (valid && do_feat) {
+        if (ok_noise) {
+            uint base = (lx >> 1u) * 3u;
+            if ((lx & 1u) == 0u) {
+                vec2 p01 = unpackHalf2x16(s_buf[ly][base]);
+                n0 = p01.x;
+                n1 = p01.y;
+                n2 = unpackHalf2x16(s_buf[ly][base + 1u]).x;
+            } else {
+                n0 = unpackHalf2x16(s_buf[ly][base + 1u]).y;
+                vec2 p12 = unpackHalf2x16(s_buf[ly][base + 2u]);
+                n1 = p12.x;
+                n2 = p12.y;
+            }
+        } else {
+            Noise noise = Noise(p.noise);
+            uint nb = pixel * 3u;
+            n0 = float(noise.v[nb]);
+            n1 = float(noise.v[nb + 1u]);
+            n2 = float(noise.v[nb + 2u]);
+        }
+        if ((p.flags & 2u) != 0u) {
+            if (ok_hist) {
+                uint hb = 24u + lx * 3u;
+                o0 = scaled_colour(uintBitsToFloat(s_buf[ly][hb]));
+                o1 = scaled_colour(uintBitsToFloat(s_buf[ly][hb + 1u]));
+                o2 = scaled_colour(uintBitsToFloat(s_buf[ly][hb + 2u]));
+            } else {
+                RGB hist = RGB(p.history);
+                uint hb = (y * p.inner_w + x) * 3u;
+                o0 = scaled_colour(hist.v[hb]);
+                o1 = scaled_colour(hist.v[hb + 1u]);
+                o2 = scaled_colour(hist.v[hb + 2u]);
+            }
+        }
+    }
+
+    uvec4 f0 = uvec4(0u), f1 = uvec4(0u);
+    if (valid) {
+        vec3 col = inner_rgb(y, x);
+        if (!do_feat) {
+            RGBOutput output_colour = RGBOutput(p.features);
+            uint base = pixel * 3u;
+            output_colour.v[base] = col.x;
+            output_colour.v[base + 1u] = col.y;
+            output_colour.v[base + 2u] = col.z;
+        } else {
+            float s0 = scaled_colour(col.x);
+            float s1 = scaled_colour(col.y);
+            float s2 = scaled_colour(col.z);
+            if ((p.flags & 2u) == 0u) { o0 = s0; o1 = s1; o2 = s2; }
+            f0 = uvec4(
+                packHalf2x16(vec2(n0, n1)),
+                packHalf2x16(vec2(n2, 1.0)),
+                packHalf2x16(vec2(s0, s1)),
+                packHalf2x16(vec2(s2, o0)));
+            f1 = uvec4(
+                packHalf2x16(vec2(o1, o2)),
+                packHalf2x16(vec2(p.style, p.tone)),
+                packHalf2x16(vec2(p.structure, p.skin)),
+                packHalf2x16(vec2(p.automatic, 0.0)));
+        }
+    }
+
+    barrier();
+    FeaturesU4 out4 = FeaturesU4(p.features);
+    if (do_feat && full_row) {
+        uint sb = lx * 8u;
+        s_buf[ly][sb + 0u] = f0.x; s_buf[ly][sb + 1u] = f0.y;
+        s_buf[ly][sb + 2u] = f0.z; s_buf[ly][sb + 3u] = f0.w;
+        s_buf[ly][sb + 4u] = f1.x; s_buf[ly][sb + 5u] = f1.y;
+        s_buf[ly][sb + 6u] = f1.z; s_buf[ly][sb + 7u] = f1.w;
+    }
+    barrier();
+    if (do_feat) {
+        if (full_row) {
+            uint ob0 = row_px0 * 2u + lx;
+            uint s4 = lx * 4u;
+            out4.v[ob0] = uvec4(s_buf[ly][s4], s_buf[ly][s4 + 1u], s_buf[ly][s4 + 2u], s_buf[ly][s4 + 3u]);
+            out4.v[ob0 + 16u] = uvec4(s_buf[ly][s4 + 64u], s_buf[ly][s4 + 65u], s_buf[ly][s4 + 66u], s_buf[ly][s4 + 67u]);
+        } else if (valid) {
+            uint ob = pixel * 2u;
+            out4.v[ob] = f0;
+            out4.v[ob + 1u] = f1;
+        }
+    }
+}

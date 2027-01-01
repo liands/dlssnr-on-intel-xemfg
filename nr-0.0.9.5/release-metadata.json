@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "version": "0.0.9.5",
+  "source_commit": "0d44f576f44c9110de5becf35ac93706c4bee9e5",
+  "platform": "windows",
+  "windows_wizard": true,
+  "dxvk": "3.1.1",
+  "python": "3.14.10",
+  "python_packages": {
+    "numpy": "2.5.4",
+    "safetensors": "0.8.0"
+  },
+  "local_integration": {
+    "issue62_wide_e4m3": "256",
+    "ui_languages": [
+      "en",
+      "pt",
+      "ru",
+      "es",
+      "zh"
+    ],
+    "dx12_inproc_default": false,
+    "dx12_async_default": false,
+    "distribution": "0.0.9.5-0.3",
+    "installer_fixes": [
+      "Direct modular FSR discovery"
+    ]
+  }
+}

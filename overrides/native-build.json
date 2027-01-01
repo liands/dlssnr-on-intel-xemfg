@@ -1,19 +1,20 @@
 {
-  "sha256": "1e02466e17ca6d765b76ae9bc4a2e2f78eb8a54a2f39960bf1dde5942ac2dafc",
+  "sha256": "b92184baceed277ff66e5548edfcf61142f2de7958ac451c2a133e8fb1e66fe8",
   "upstream": "ShyVortex/OptiScaler-NR-PreSR-MFG",
-  "tag": "v0.10.10",
-  "commit": "2680903551435786f30c0c8ac562bcb5b882ea7e",
+  "tag": "v0.10.19",
+  "commit": "6355cda724e04d88fba7b977e6b30d5b3c49e38a",
   "local_fixes": [
     "Native allocation validation and SDK maximum fallback",
     "Streamline DLSSG options only control DLSSG-owned XeFG",
     "XeSS exposure texture follows initialization flags",
     "English/Portuguese in-game panel with original widget IDs preserved",
     "Intel Arc FG interface: XeFG/XeMFG primary, FSR alternative, disk-only engine switch pending restart",
-    "Dynamic MFG ceiling respects SDK-validated native allocation capacity"
+    "Dynamic MFG ceiling respects SDK-validated native allocation capacity",
+    "Startup splash displays only the translation credit"
   ],
   "compiler": "MSVC 14.52.37025 x64 / toolset v145",
-  "native_source_commit": "1183ee03eaa3a195eef80fec88078c0c5b7f3c5b",
-  "source_base_commit": "2680903551435786f30c0c8ac562bcb5b882ea7e",
+  "native_source_commit": "6355cda724e04d88fba7b977e6b30d5b3c49e38a",
+  "source_base_commit": "6355cda724e04d88fba7b977e6b30d5b3c49e38a",
   "menu_languages": [
     "en",
     "pt-BR"
@@ -21,14 +22,14 @@
   "menu_language_setting": "[Menu] Language=en / pt-BR; persist with Save Settings",
   "game_specific_build": false,
   "diagnostic_optimization_build": false,
-  "corresponding_source": "sources/OptiScaler-v0.10.10-intel-arc-fg-corresponding-source.zip",
-  "corresponding_source_sha256": "1b405d4de7a7ea5a31e8dfe8d6df851fd31dd5cc7ee8de86a145cd1f5823bda6",
+  "corresponding_source": "sources/OptiScaler-v0.10.19-intel-arc-source.zip",
+  "corresponding_source_sha256": "9da9366c00fa54e71cb36828ea24ad7ae43ff57ec1e472acf0ba3f6e967f3e08",
   "native_source_patch": "sources/OptiScaler-local-fixes.patch",
   "compile_flags": [
     "/execution-charset:utf-8"
   ],
-  "native_working_tree_changes_included": false,
-  "source_note": "v0.10.10 + stable B580 fixes + EN/PT + opt-in Arc FG UI; NR on Intel and compatibility inputs preserved",
+  "native_working_tree_changes_included": true,
+  "source_note": "v0.10.19 + Intel Arc EN/PT + preserved allocation/exposure/ownership fixes; no latency diagnostic enabled",
   "framegen_ui_edition": "intel-arc",
   "framegen_ui_setting": "[Menu] IntelArcFgUi=true; engine selection applies after Save Settings and restart",
   "framegen_choices": [
@@ -50,12 +51,22 @@
     "family": "FidelityFX FSR 3.1 FG, 2x",
     "license": "dlss-unlocked/Licenses/FidelityFX-SDK-LICENSE.txt"
   },
-  "file_version": "0.10.10.0",
-  "menu_catalog_entries": 1177,
+  "file_version": "0.10.19.0",
+  "menu_catalog_entries": 1195,
   "optional_features": {
     "DynamicMFG": false,
     "ForceUIRecomposition": false
   },
-  "previous_payload_sha256": "3e55a70573b1f1c54efb4799d4b2ab64090876ec8bf0920817353fa4de8afb6c",
-  "source_notes": "sources/SOURCES.md"
+  "startup_credit_patch": "sources/OptiScaler-local-fixes.patch",
+  "startup_credit": "Traduzido por @LDReviewsGames",
+  "release_channel": "stable-local-user-validated",
+  "gameplay_validation_pending": false,
+  "game_installations_updated": false,
+  "local_validation": {
+    "game": "AILA",
+    "gpu": "Intel Arc B580",
+    "feedback": "User reports considerable performance improvement and requests stable promotion",
+    "physical_latency_measured": false,
+    "general_compatibility_claim": false
+  }
 }

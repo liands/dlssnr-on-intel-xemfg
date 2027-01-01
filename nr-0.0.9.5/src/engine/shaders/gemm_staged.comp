@@ -1,0 +1,551 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+/*
+ * gemm_staged — the same GEMM with both operands staged in shared memory.
+ *
+ * The kernel in `gemm_resident.comp` issues four `coopMatLoad`s straight from global
+ * memory per K step and then four dependent multiply-accumulates. At 4.4 % of the
+ * matrix units' peak and 30 GB/s it is bound by neither arithmetic nor bandwidth: it
+ * is waiting on memory with almost nothing in flight.
+ *
+ * This one loads a whole 64x32 block of A and 32x32 of B cooperatively — 128 threads
+ * issuing sixteen independent loads each, which is the memory-level parallelism the
+ * other shape cannot express — and then reads the fragments back out of shared memory,
+ * where the latency is a fraction of the global one. The structure follows llama.cpp's
+ * `mul_mm.comp`, which does the same thing for the same reason.
+ *
+ * Four subgroups stacked along M, one 16x32 slice of the output each.
+ */
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shared_memory_block : require
+
+#include "publish.glsl"
+
+const uint TM = 8, TN = 16, TK = 16;
+#ifndef STAGED_WARPS
+#define STAGED_WARPS 4
+#endif
+#ifndef STAGED_WARPS_N
+#define STAGED_WARPS_N 1
+#endif
+const uint WARPS = STAGED_WARPS, WARPS_N = STAGED_WARPS_N, WARPS_M = WARPS / WARPS_N;
+/* STAGED_BK: the K step. 32 everywhere by default; the deep variant (gemm_staged_deep.spv)
+ * takes a longer one for small-M, deep-K GEMMs, whose time is the number of trips round
+ * the K loop, not rows. The loaders cover it 32 columns at a time, and the fragment loop
+ * runs k in the same order either way, so the sums are the same bit for bit. */
+#ifndef STAGED_BK
+#define STAGED_BK 32
+#endif
+/* STAGED_BM: the rows of the block, 64 by default. The small build takes 32, for the
+ * bottleneck of a small network — 16 tokens at 256x128 — whose GEMMs wait on their K loop:
+ * half the rows is half of every step's A tile and multiply-adds, where a 64-row block
+ * would be mostly pad. Each row's sums are its own, so the rows it shares with a 64-row
+ * block come out the same bit for bit. */
+#ifndef STAGED_BM
+#define STAGED_BM 64
+#endif
+#ifndef STAGED_BN
+#define STAGED_BN 32
+#endif
+const uint BM = STAGED_BM, BN = STAGED_BN, BK = STAGED_BK;   // the block this workgroup computes
+const uint KC = BK / 32;                   // 32-column chunks of an A row per K step
+const uint WM = BM / WARPS_M, WN = BN / WARPS_N;       // and the slice one subgroup takes
+const uint RM = WM / TM, RN = WN / TN;
+
+/* A pad of eight halves keeps successive rows off the same shared-memory banks. SC is the
+ * B tile's stride when it is kept by column (0x8000000): BN columns of BK halves and the pad,
+ * which is no more than the BK rows of SB it takes otherwise. */
+const uint SA = BK + 8, SB = BN + 8, SC = BK + 8;
+const uint B_SLM = (BK * SB > BN * SC) ? (BK * SB) : (BN * SC);
+
+layout(local_size_x = 32 * WARPS) in;
+
+layout(buffer_reference, scalar, buffer_reference_align = 16) buffer HalfBuf  { float16_t v[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) buffer FloatBuf { float     v[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 8)  buffer Half4Buf { f16vec4   v4[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) buffer Float4Buf { vec4     v4[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) buffer Packed8Buf { uvec4    v8[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 8)  buffer Byte8Buf   { uvec2    v2[]; };
+
+/* Bit 0x4000000: B is E4M3 bytes, a byte an element where the half B takes two — the
+ * bottleneck's weights, which are E4M3 values to the last one (the vendor ships them so).
+ * Each byte's sign and magnitude go to a half's places, where the half reads the value
+ * times 2^-8 (an E4M3 subnormal a half subnormal), and a multiply by 256 gives the value:
+ * exact, both steps, with float16 subnormals kept, which libxmx requires before it sets
+ * the bit. Each four columns' bytes are stored in the order 0 2 1 3 (xmxres.e4m3_codes), so
+ * one shift and two masks put bytes 0 and 2 of a word into a pair of halves, columns 0 and
+ * 1, and bytes 1 and 3 into the next, columns 2 and 3: no byte is moved on its own. Eight
+ * bytes in, eight halves out, in the order the half B's 16 bytes hold them. */
+uvec2 e4m3x4_halves(uint word) {
+    uvec2 bits = uvec2(((word << 7) & 0x3f803f80u) | ((word << 8) & 0x80008000u),
+                       ((word >> 1) & 0x3f803f80u) | (word & 0x80008000u));
+    return uvec2(packFloat2x16(unpackFloat2x16(bits.x) * f16vec2(256.0)),
+                 packFloat2x16(unpackFloat2x16(bits.y) * f16vec2(256.0)));
+}
+uvec4 e4m3x8_halves(uvec2 bytes) {
+    return uvec4(e4m3x4_halves(bytes.x), e4m3x4_halves(bytes.y));
+}
+
+/* Raw 128-bit operand copies: faster on Intel's Windows compiler and, where the graph is
+ * large, on Mesa. libxmx sets this on every driver (XMX_STAGED_PACKED=0 to compare); the
+ * loaders below stay for the operands they cannot take. */
+layout(constant_id = 2) const bool STAGED_PACKED = false;
+/* Which block a workgroup computes, read from the order the driver starts them. Mesa walks a
+ * dispatch with X fastest, so the N/32 column blocks of one row block start together and
+ * share its A rows in the cache. Intel's Windows driver walks Y fastest: every row block of
+ * column 0, then every one of column 1, so a row block's A came from memory once per column
+ * block, four times at N = 128, and the short-K GEMMs, which wait on memory, ran at half
+ * Mesa's speed. Set, a workgroup's place in that walk is taken column first instead. Only
+ * which workgroup computes a block changes, so the bytes are the same. libxmx sets it on
+ * Intel's Windows driver (XMX_STAGED_WALK_Y=0|1 to compare). */
+layout(constant_id = 3) const bool STAGED_WALK_Y = false;
+/* The window gather (`window_a`) on the packed loads above, its coordinates worked out once per
+ * block, and a float32 output stored 16 bytes at a time: both timed on Intel's Windows driver
+ * alone, so libxmx sets them there and Mesa keeps the general loader and four stores until it
+ * has timed them (XMX_STAGED_WINDOW_PACKED=0|1, XMX_VEC4_STORES=0|1). Same bytes either way. */
+layout(constant_id = 12) const bool STAGED_WINDOW_PACKED = false;
+layout(constant_id = 13) const bool VEC4_STORES = false;
+
+layout(push_constant, scalar) uniform Push {
+    HalfBuf a, b; FloatBuf c, d;
+    uint m, n, k, batch;
+    uint sa, sb, sc, flags;
+    float p0, p1, p2, p3;
+    uint lda, ldb, ldc, spare;
+    uint64_t residual_cos;                     // per-channel cosine of the skip
+    uint image_h, image_w, window_cols, window_pad;   // window residual geometry
+    uint64_t qkv_scale;                        // the QKV epilogue's query scale
+} pc;
+
+#include "specialize.glsl"
+#include "residual_epilogue.glsl"   /* needs operation_flags() from above */
+
+/* The operand tiles and the output stage are never live at once — the stage is written
+ * only after the last K step has read its fragments — so the two blocks share their bytes:
+ * 8 KB where they took 15.5. That is what sets how many of these workgroups a core holds:
+ * 128 KB of shared memory between them, each share rounded up to an allocation size. At
+ * 15.5 KB — 16 once rounded — eight fit, half the core's threads; at 8 KB sixteen fit, all
+ * of them. 90 -> 71 ms of a 720p frame, bit-identical. notes/improve-shared-memory.md. */
+layout(scalar) shared Operands {
+    float16_t buf_a[BM * SA];
+    float16_t buf_b[B_SLM];
+};
+/* The same operand bytes as above, eight halves per vector. SA and SB are multiples
+ * of eight, so both arrays retain exactly the half view's size and byte offset. */
+layout(scalar) shared PackedOperands {
+    uvec4 packed_a[BM * SA / 8u];
+    uvec4 packed_b[B_SLM / 8u];
+};
+layout(scalar) shared Staging {
+    float stage[BM * BN];
+};
+
+void qkv_barrier() { barrier(); }
+#define QKV_STAGE float
+#include "cosine_tree.glsl"
+#include "qkv_epilogue.glsl"
+
+void main() {
+    uint walk = gl_WorkGroupID.y + gl_NumWorkGroups.y * gl_WorkGroupID.x;
+    uint row = (STAGED_WALK_Y ? walk / gl_NumWorkGroups.x : gl_WorkGroupID.y) * BM;
+    uint col = (STAGED_WALK_Y ? walk % gl_NumWorkGroups.x : gl_WorkGroupID.x) * BN;
+    /* The last block may be partial: its rows past M read the last real row, so nothing
+     * is read out of bounds, and are never stored. A real row's arithmetic is the same. */
+    bool partial = row + BM > pc.m;
+    uint last = pc.m - 1u;
+    uint batch = gl_WorkGroupID.z;
+    uint ao = batch * pc.sa, bo = batch * pc.sb, co = batch * pc.sc;
+    uint lda = pc.lda != 0u ? pc.lda : pc.k;
+    bool transposed = (operation_flags() & 1u) != 0u;
+    /* Bit 0x8000000: B is kept by column, N x K — a weight matrix stored transposed, so that
+     * the K values of one column are consecutive bytes. By row, the 32 columns a block takes
+     * of each K row are a cache line of their own, and at N = 4096 a page of their own; a
+     * GEMM that waits on its weights, as the bottleneck's do on Intel's Windows driver, waits
+     * on that. By column a block's weights are 32 streams, a thread reading eight consecutive
+     * K of one column. The tile is kept by column too and the fragments loaded column-major:
+     * the same values in the same fragments, K in the same order, so the sums are the same bit
+     * for bit. Not bit 1, whose loader keeps the tile by row and takes any alignment: libxmx
+     * sets this one only where B is aligned for the packed loads (record_gemm), on any A. */
+    bool by_column = (operation_flags() & 0x8000000u) != 0u;
+    uint ldb = pc.ldb != 0u ? pc.ldb : ((transposed || by_column) ? pc.k : pc.n);
+    uint ldc = pc.ldc != 0u ? pc.ldc : pc.n;
+
+    uint thread = gl_LocalInvocationID.x, warp = thread / 32u;
+    uint warp_m = warp / WARPS_N, warp_n = warp % WARPS_N;
+    /* Four threads to a row of the tile, eight halves each: sixteen bytes per thread
+     * and sixty-four contiguous bytes per row, which is what makes the global read
+     * coalesce. */
+    uint lr = thread / 4u, lc = (thread % 4u) * 8u;
+
+    coopmat<float, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator> acc[RM][RN];
+    for (uint i = 0; i < RM; i++)
+        for (uint j = 0; j < RN; j++)
+            acc[i][j] = coopmat<float, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(0.0);
+    coopmat<float16_t, gl_ScopeSubgroup, TM, TK, gl_MatrixUseA> fa[RM];
+    coopmat<float16_t, gl_ScopeSubgroup, TK, TN, gl_MatrixUseB> fb[RN];
+
+    /* Eight halves per thread as two 64-bit loads rather than eight 16-bit ones: the
+     * point of staging is to have many wide requests in flight, and scalar fills throw
+     * that away. Falls back to scalars when a row stride leaves the base unaligned. */
+    Half4Buf a4 = Half4Buf(uint64_t(pc.a)), b4 = Half4Buf(uint64_t(pc.b));
+    Packed8Buf a8 = Packed8Buf(uint64_t(pc.a)), b8 = Packed8Buf(uint64_t(pc.b));
+    Byte8Buf b1 = Byte8Buf(uint64_t(pc.b));
+    /* E4M3 B (0x4000000) is read by the packed loader alone; libxmx sets the bit only
+     * where that loader takes both operands (record_gemm), by row or by column. */
+    bool b_e4m3 = (operation_flags() & 0x4000000u) != 0u;
+    bool packed_a_ok = (uint(uint64_t(pc.a)) & 15u) == 0u && (lda & 7u) == 0u && (ao & 7u) == 0u;
+    bool packed_b_ok = (uint(uint64_t(pc.b)) & (b_e4m3 ? 7u : 15u)) == 0u
+                       && (ldb & 7u) == 0u && (bo & 7u) == 0u;
+    bool wide_a = (uint(uint64_t(pc.a)) & 7u) == 0u && (lda & 3u) == 0u && (ao & 3u) == 0u;
+    bool wide_b = (uint(uint64_t(pc.b)) & 7u) == 0u && (ldb & 3u) == 0u && (bo & 3u) == 0u;
+
+    /* Bit 0x400000: A is a window block's rows, gathered from the image as they are
+     * loaded — the shifted-window partition done here instead of in a pass of its own,
+     * which read the whole image and wrote it back in window order. `sa` and `sb` are the
+     * image's width and height, `sc` the windows per row, `window_pad` the pad as
+     * (top << 16) | left; a token outside the image reads zero, as the partition wrote,
+     * and a float32 image is rounded to half on the way in, as the partition's narrow
+     * store did. Bit 0x8000 says the image is half already, and bit 0x4000 that the
+     * projection reads it published: a 32-channel block's feed-forward output, which its
+     * residual keeps raw (notes/opendlss-reference.md). */
+    bool window_a = (operation_flags() & 0x400000u) != 0u;
+    bool image_half = (operation_flags() & 0x8000u) != 0u;
+    bool image_publish = (operation_flags() & 0x4000u) != 0u;
+    bool window_packed_ok = STAGED_WINDOW_PACKED && (uint(uint64_t(pc.a)) & 15u) == 0u
+                            && (pc.k & 7u) == 0u;
+
+    const uint THREADS = 32u * WARPS;
+    const uint STEP = THREADS / 4u;
+    const uint A_PER = BM / STEP;
+    const uint B_COL_PER = (BN > STEP) ? (BN / STEP) : 1u;
+    const uint B_ROW_STEP = THREADS / (BN / 8u);
+    const uint B_ROW_PER = BK / B_ROW_STEP;
+    const uint B_VEC = (B_COL_PER * KC > B_ROW_PER) ? (B_COL_PER * KC) : B_ROW_PER;
+    uint b_lr = thread / (BN / 8u), b_lc = (thread % (BN / 8u)) * 8u;
+    uint win_base[A_PER];
+    bool win_in[A_PER];
+    if (window_a && window_packed_ok) {
+        uint pad_top = pc.window_pad >> 16, pad_left = pc.window_pad & 0xffffu;
+        for (uint p = 0u; p < A_PER; p++) {
+            uint token_row = row + lr + p * STEP;
+            uint window = token_row / 64u, token = token_row % 64u;
+            int y = int((window / pc.sc) * 8u + token / 8u) - int(pad_top);
+            int x = int((window % pc.sc) * 8u + token % 8u) - int(pad_left);
+            bool ok = y >= 0 && x >= 0 && y < int(pc.sb) && x < int(pc.sa);
+            win_in[p] = ok;
+            win_base[p] = ok ? (uint(y) * pc.sa + uint(x)) * pc.k : 0u;
+        }
+    }
+
+    for (uint k0 = 0; k0 < pc.k; k0 += BK) {
+        barrier();
+        /* The common case — A read straight or gathered by window, B not transposed, both aligned
+         * — issues every global load of the step before storing any. The general loaders below keep
+         * each load inside its own `window_a` / `wide_a` branch, and there the compiler waits for
+         * one before issuing the next: a step cost two or three memory latencies in a row.
+         * Where the machine is full that hides behind other workgroups; where a GEMM has few
+         * blocks — the bottleneck's 64x1024x4096 at the live extent makes 32 for 128 places —
+         * it was the time: that call 0.27 -> 0.22 ms, and a frame 1 ms faster at 320x320 and
+         * 3 ms at 720p. Neither more blocks nor a deeper K step touched it: 64x16 blocks
+         * doubled the blocks and left the call at 0.275 ms, and BK = 64 halved the steps and
+         * made it slower. Same values in the same places, so bit-identical. */
+        if (STAGED_PACKED && !transposed && packed_b_ok && (window_a ? window_packed_ok : packed_a_ok)) {
+            uvec4 ra[A_PER * KC], rb[B_VEC];
+            vec4 rlo[A_PER * KC], rhi[A_PER * KC];
+            uvec2 rb1[B_VEC];      // E4M3 B: its bytes, decoded only once all loads are out
+            if (!window_a) {
+                for (uint p = 0u; p < A_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint at = ao + min(row + lr + p * STEP, last) * lda + k0 + q * 32u + lc;
+                        ra[p * KC + q] = a8.v8[at >> 3];
+                    }
+            } else if (image_half) {
+                for (uint p = 0u; p < A_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint at = win_base[p] + k0 + q * 32u + lc;
+                        ra[p * KC + q] = win_in[p] ? a8.v8[at >> 3] : uvec4(0u);
+                    }
+            } else {
+                Float4Buf image = Float4Buf(uint64_t(pc.a));
+                for (uint p = 0u; p < A_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint at = win_base[p] + k0 + q * 32u + lc;
+                        rlo[p * KC + q] = win_in[p] ? image.v4[at >> 2] : vec4(0.0);
+                        rhi[p * KC + q] = win_in[p] ? image.v4[(at >> 2) + 1u] : vec4(0.0);
+                    }
+            }
+            if (by_column) {
+                for (uint p = 0u; p < B_COL_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint at = bo + (col + lr + p * STEP) * ldb + k0 + q * 32u + lc;
+                        if (b_e4m3) rb1[p * KC + q] = b1.v2[at >> 3];
+                        else rb[p * KC + q] = b8.v8[at >> 3];
+                    }
+            } else {
+                for (uint p = 0u; p < B_ROW_PER; p++) {
+                    uint at = bo + (k0 + b_lr + p * B_ROW_STEP) * ldb + col + b_lc;
+                    if (b_e4m3) rb1[p] = b1.v2[at >> 3];
+                    else rb[p] = b8.v8[at >> 3];
+                }
+            }
+            if (!window_a || (image_half && !image_publish)) {
+                for (uint p = 0u; p < A_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint r = lr + p * STEP, c = q * 32u + lc;
+                        packed_a[(r * SA + c) >> 3] = ra[p * KC + q];
+                    }
+            } else {
+                for (uint p = 0u; p < A_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint r = lr + p * STEP, c = q * 32u + lc;
+                        if (!win_in[p]) {
+                            packed_a[(r * SA + c) >> 3] = uvec4(0u);
+                            continue;
+                        }
+                        vec4 lo, hi;
+                        if (image_half) {
+                            lo = vec4(unpackFloat2x16(ra[p * KC + q].x),
+                                      unpackFloat2x16(ra[p * KC + q].y));
+                            hi = vec4(unpackFloat2x16(ra[p * KC + q].z),
+                                      unpackFloat2x16(ra[p * KC + q].w));
+                        } else {
+                            lo = rlo[p * KC + q];
+                            hi = rhi[p * KC + q];
+                        }
+                        if (image_publish)
+                            for (uint e = 0u; e < 4u; e++) { lo[e] = e4m3(lo[e]); hi[e] = e4m3(hi[e]); }
+                        packed_a[(r * SA + c) >> 3] = uvec4(
+                            packFloat2x16(f16vec2(lo.xy)), packFloat2x16(f16vec2(lo.zw)),
+                            packFloat2x16(f16vec2(hi.xy)), packFloat2x16(f16vec2(hi.zw)));
+                    }
+            }
+            if (by_column) {
+                for (uint p = 0u; p < B_COL_PER; p++)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint to = (lr + p * STEP) * SC + q * 32u + lc;
+                        packed_b[to >> 3] = b_e4m3 ? e4m3x8_halves(rb1[p * KC + q]) : rb[p * KC + q];
+                    }
+            } else {
+                for (uint p = 0u; p < B_ROW_PER; p++) {
+                    uint to = (b_lr + p * B_ROW_STEP) * SB + b_lc;
+                    packed_b[to >> 3] = b_e4m3 ? e4m3x8_halves(rb1[p]) : rb[p];
+                }
+            }
+        } else if (!window_a && wide_a && wide_b && !transposed) {
+            f16vec4 ra[A_PER * KC * 2u], rb[B_ROW_PER * 2u];
+            for (uint p = 0u; p < A_PER; p++)
+                for (uint q = 0u; q < KC; q++) {
+                    uint at = ao + min(row + lr + p * STEP, last) * lda + k0 + q * 32u + lc;
+                    ra[2u * (p * KC + q)] = a4.v4[at >> 2];
+                    ra[2u * (p * KC + q) + 1u] = a4.v4[(at >> 2) + 1u];
+                }
+            for (uint p = 0u; p < B_ROW_PER; p++) {
+                uint at = bo + (k0 + b_lr + p * B_ROW_STEP) * ldb + col + b_lc;
+                rb[2u * p] = b4.v4[at >> 2];
+                rb[2u * p + 1u] = b4.v4[(at >> 2) + 1u];
+            }
+            for (uint p = 0u; p < A_PER; p++)
+                for (uint q = 0u; q < KC; q++) {
+                    uint r = lr + p * STEP, c = q * 32u + lc, i = p * KC + q;
+                    for (uint e = 0; e < 4u; e++) buf_a[r * SA + c + e] = ra[2u * i][e];
+                    for (uint e = 0; e < 4u; e++) buf_a[r * SA + c + 4u + e] = ra[2u * i + 1u][e];
+                }
+            for (uint p = 0u; p < B_ROW_PER; p++) {
+                uint kk = b_lr + p * B_ROW_STEP;
+                for (uint e = 0; e < 4u; e++) buf_b[kk * SB + b_lc + e] = rb[2u * p][e];
+                for (uint e = 0; e < 4u; e++) buf_b[kk * SB + b_lc + 4u + e] = rb[2u * p + 1u][e];
+            }
+        } else {
+            for (uint q = 0u; q < KC; q++)
+            for (uint r = lr; r < BM; r += (32u * WARPS) / 4u) {
+                uint lc = q * 32u + (thread % 4u) * 8u;    // this chunk's columns
+                if (window_a) {
+                    uint token_row = row + r, window = token_row / 64u, token = token_row % 64u;
+                    int y = int((window / pc.sc) * 8u + token / 8u) - int(pc.window_pad >> 16);
+                    int x = int((window % pc.sc) * 8u + token % 8u) - int(pc.window_pad & 0xffffu);
+                    if (y < 0 || x < 0 || y >= int(pc.sb) || x >= int(pc.sa)) {
+                        for (uint e = 0; e < 8u; e++) buf_a[r * SA + lc + e] = float16_t(0.0);
+                        continue;
+                    }
+                    uint at = (uint(y) * pc.sa + uint(x)) * pc.k + k0 + lc;
+                    vec4 lo, hi;
+                    if (image_half) {
+                        lo = vec4(a4.v4[at >> 2]);
+                        hi = vec4(a4.v4[(at >> 2) + 1u]);
+                    } else {
+                        Float4Buf image = Float4Buf(uint64_t(pc.a));
+                        lo = image.v4[at >> 2];
+                        hi = image.v4[(at >> 2) + 1u];
+                    }
+                    if (image_publish)
+                        for (uint e = 0; e < 4u; e++) { lo[e] = e4m3(lo[e]); hi[e] = e4m3(hi[e]); }
+                    for (uint e = 0; e < 4u; e++) buf_a[r * SA + lc + e] = float16_t(lo[e]);
+                    for (uint e = 0; e < 4u; e++) buf_a[r * SA + lc + 4u + e] = float16_t(hi[e]);
+                    continue;
+                }
+                uint at = ao + min(row + r, last) * lda + k0 + lc;
+                if (wide_a) {
+                    f16vec4 lo = a4.v4[at >> 2], hi = a4.v4[(at >> 2) + 1u];
+                    for (uint e = 0; e < 4u; e++) buf_a[r * SA + lc + e] = lo[e];
+                    for (uint e = 0; e < 4u; e++) buf_a[r * SA + lc + 4u + e] = hi[e];
+                } else {
+                    for (uint e = 0; e < 8u; e++) buf_a[r * SA + lc + e] = pc.a.v[at + e];
+                }
+            }
+            if (by_column) {
+                /* thread lr's column(s), eight K a load, into the tile by column */
+                for (uint c_b = lr; c_b < BN; c_b += STEP)
+                    for (uint q = 0u; q < KC; q++) {
+                        uint at = bo + (col + c_b) * ldb + k0 + q * 32u + lc;
+                        packed_b[(c_b * SC + q * 32u + lc) >> 3] =
+                            b_e4m3 ? e4m3x8_halves(b1.v2[at >> 3]) : b8.v8[at >> 3];
+                    }
+            } else if (transposed) {
+                for (uint q = 0u; q < KC; q++)
+                for (uint nn = lr; nn < BN; nn += (32u * WARPS) / 4u) {
+                    uint lc = q * 32u + (thread % 4u) * 8u;
+                    uint at = bo + (col + nn) * ldb + k0 + lc;
+                    if (wide_b) {
+                        f16vec4 lo = b4.v4[at >> 2], hi = b4.v4[(at >> 2) + 1u];
+                        for (uint e = 0; e < 4u; e++) buf_b[(lc + e) * SB + nn] = lo[e];
+                        for (uint e = 0; e < 4u; e++) buf_b[(lc + 4u + e) * SB + nn] = hi[e];
+                    } else {
+                        for (uint e = 0; e < 8u; e++)
+                            buf_b[(lc + e) * SB + nn] = pc.b.v[at + e];
+                    }
+                }
+            } else {
+                for (uint kk = b_lr; kk < BK; kk += B_ROW_STEP) {
+                    uint at = bo + (k0 + kk) * ldb + col + b_lc;
+                    if (wide_b) {
+                        f16vec4 lo = b4.v4[at >> 2], hi = b4.v4[(at >> 2) + 1u];
+                        for (uint e = 0; e < 4u; e++) buf_b[kk * SB + b_lc + e] = lo[e];
+                        for (uint e = 0; e < 4u; e++) buf_b[kk * SB + b_lc + 4u + e] = hi[e];
+                    } else {
+                        for (uint e = 0; e < 8u; e++) buf_b[kk * SB + b_lc + e] = pc.b.v[at + e];
+                    }
+                }
+            }
+        }
+        barrier();
+
+        for (uint kk = 0; kk < BK; kk += TK) {
+            for (uint i = 0; i < RM; i++)
+                coopMatLoad(fa[i], buf_a, (warp_m * WM + i * TM) * SA + kk, SA,
+                            gl_CooperativeMatrixLayoutRowMajor);
+            for (uint j = 0; j < RN; j++) {
+                if (by_column)
+                    coopMatLoad(fb[j], buf_b, (warp_n * WN + j * TN) * SC + kk, SC,
+                                gl_CooperativeMatrixLayoutColumnMajor);
+                else
+                    coopMatLoad(fb[j], buf_b, kk * SB + warp_n * WN + j * TN, SB,
+                                gl_CooperativeMatrixLayoutRowMajor);
+            }
+            for (uint i = 0; i < RM; i++)
+                for (uint j = 0; j < RN; j++)
+                    acc[i][j] = coopMatMulAdd(fa[i], fb[j], acc[i][j]);
+        }
+    }
+
+    uint epilogue = (operation_flags() >> 8) & 0xFu;
+    bool narrow = (operation_flags() & 0x1000u) != 0u;
+    /* A fused residual needs the element's address in the skip and the cosine, so it
+     * never takes the raw store below; it goes through shared memory like a publish. */
+    if (epilogue == 0u && !narrow && (operation_flags() & 0x120000u) == 0u && !partial) {
+        for (uint i = 0; i < RM; i++)
+            for (uint j = 0; j < RN; j++)
+                coopMatStore(acc[i][j], pc.c.v,
+                             co + (row + warp_m * WM + i * TM) * ldc + col + warp_n * WN + j * TN, ldc,
+                             gl_CooperativeMatrixLayoutRowMajor);
+        return;
+    }
+    /* The publish happens on scalars, after an untouched store to shared memory. That
+     * used to be forced by a driver bug which does not exist: the real rule is only that
+     * a matrix must be stored into an array of its own component type
+     * (notes/phase38-there-was-no-bug.md). The detour stays here for the write pattern —
+     * the loop below has each lane write four consecutive elements and the whole
+     * workgroup, not one subgroup, covers the tile. `gemm_resident.comp` dropped it for
+     * float32 outputs; this shader has not been re-measured without it.
+     * The barrier is the price of the shared bytes: another subgroup may still be reading
+     * the operand tiles for its last K step. */
+    barrier();
+    for (uint i = 0; i < RM; i++)
+        for (uint j = 0; j < RN; j++)
+            coopMatStore(acc[i][j], stage, (warp_m * WM + i * TM) * BN + warp_n * WN + j * TN, BN,
+                         gl_CooperativeMatrixLayoutRowMajor);
+    barrier();
+    /* Bit 0x100000: the QKV projection's epilogue (qkv_epilogue.glsl). */
+    if ((operation_flags() & 0x100000u) != 0u) {
+        qkv_epilogue(row, col, thread, 32u * WARPS);
+        return;
+    }
+
+    /* Bit 0x800000: block 0's output, which is only ever read pooled 2x2 and published
+     * (the encoder's input) or published as it is (the last block's skip). A block here is
+     * one window across all 32 channels, so each value goes out published as half, back
+     * into the stage as it is, and after a barrier the window's sixteen pooled pixels are
+     * summed from the stage — `POOL2_SKIP`'s two outputs, without the float32 output
+     * being stored for that pass to read (`src/gpu/test_glue.py`). */
+    bool pooling = (operation_flags() & 0x800000u) != 0u;
+    for (uint e = thread * 4u; e < BM * BN; e += 32u * WARPS * 4u) {
+        if (row + e / BN > last) continue;          // a partial block's rows past M
+        uint at = co + (row + e / BN) * ldc + col + e % BN;
+        /* Window padding has no place in the image and must not touch the skip. */
+        if (!residual_output_index(at)) continue;
+        vec4 out4;
+        /* The residual lands before the publish, exactly as the two-pass path adds it
+         * before rounding — which is what keeps the fused head bit-identical. */
+        for (uint i = 0; i < 4u; ++i)
+            out4[i] = publish(epilogue, add_gemm_residual(stage[e + i], at + i));
+        if (pooling) {
+            f16vec4 published;
+            for (uint i = 0; i < 4u; ++i) {
+                published[i] = float16_t(e4m3(out4[i]));
+                stage[e + i] = out4[i];
+            }
+            Half4Buf(uint64_t(pc.c)).v4[at >> 2] = published;
+            continue;
+        }
+        if (!narrow) {
+            if (VEC4_STORES && (at & 3u) == 0u && (uint(uint64_t(pc.c)) & 15u) == 0u)
+                Float4Buf(uint64_t(pc.c)).v4[at >> 2] = out4;
+            else
+                for (uint i = 0; i < 4u; ++i) pc.c.v[at + i] = out4[i];
+        } else if ((at & 3u) == 0u && (uint(uint64_t(pc.c)) & 7u) == 0u) {
+            Half4Buf(uint64_t(pc.c)).v4[at >> 2] = f16vec4(out4);
+        } else {
+            for (uint i = 0; i < 4u; ++i) HalfBuf(uint64_t(pc.c)).v[at + i] = float16_t(out4[i]);
+        }
+    }
+    if (!pooling) return;
+    barrier();
+    /* The pool, four channels a thread: taps (y, x), (y + 1, x), (y, x + 1), (y + 1, x + 1)
+     * summed in that order, as `POOL2_SKIP` sums them. The geometry is the window
+     * residual's; the host checks the pads and the extent are even, so a 2x2 block is
+     * all in the image or all out of it. */
+    uint window = row / 64u;
+    uint top = pc.window_pad >> 16, left = pc.window_pad & 0xffffu;
+    for (uint e = thread * 4u; e < 16u * BN; e += 32u * WARPS * 4u) {
+        uint pixel = e / BN, c = e % BN;
+        uint token = (pixel / 4u) * 16u + (pixel % 4u) * 2u;
+        uint y = (window / pc.window_cols) * 8u + token / 8u;
+        uint x = (window % pc.window_cols) * 8u + token % 8u;
+        if (y < top || x < left || y - top >= pc.image_h || x - left >= pc.image_w) continue;
+        uint at = (((y - top) / 2u) * (pc.image_w / 2u) + (x - left) / 2u) * BN + c;
+        vec4 pooled;
+        for (uint i = 0; i < 4u; ++i) {
+            precise float total = stage[token * BN + c + i] + stage[(token + 8u) * BN + c + i];
+            total += stage[(token + 1u) * BN + c + i];
+            total += stage[(token + 9u) * BN + c + i];
+            pooled[i] = e4m3(total * 0.25);
+        }
+        Half4Buf(pc.qkv_scale).v4[at >> 2] = f16vec4(pooled);
+    }
+}

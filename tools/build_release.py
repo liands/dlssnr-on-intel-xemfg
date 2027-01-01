@@ -5,8 +5,8 @@ import hashlib,json,re,zipfile
 ROOT=Path(__file__).resolve().parents[1]
 DIST=ROOT/'dist'
 PRIVATE_ROOTS={'backups','components','integrations','component-transactions'}
-PRIVATE_FILES={'integration-state.json','nr-0.0.8/work/windows-profile.json',
-               'nr-0.0.8/work/windows-games.json','nr-0.0.8/work/nr_settings.json','nr-0.0.8/work/nr_trigger'}
+PRIVATE_FILES={'integration-state.json','nr-0.0.9.5/work/windows-profile.json',
+               'nr-0.0.9.5/work/windows-games.json','nr-0.0.9.5/work/nr_settings.json','nr-0.0.9.5/work/nr_trigger'}
 
 
 def digest(path):
@@ -51,14 +51,14 @@ def main():
     metadata=json.loads((ROOT/'overrides/native-build.json').read_text())
     source=Path(metadata['corresponding_source'])
     assert not source.is_absolute() and (ROOT/source).resolve().is_relative_to(ROOT)
-    for relative in ('nr-0.0.8/python/python.exe','nr-0.0.8/NR-Setup.exe','overrides/OptiScaler.dll',
+    for relative in ('nr-0.0.9.5/python/python.exe','nr-0.0.9.5/NR-Setup.exe','overrides/OptiScaler.dll',
                      'dlss-unlocked/OptiScaler/amd_fidelityfx_dx12.dll',str(source)):
         assert (ROOT/relative).is_file(),'Missing binary/source: '+relative
     assert digest(ROOT/'overrides/OptiScaler.dll')==metadata['sha256']
     assert digest(ROOT/source)==metadata['corresponding_source_sha256']
     for name,expected in metadata['companion_sha256'].items():
         assert digest(ROOT/'dlss-unlocked/OptiScaler'/name)==expected,name
-    for relative in PRIVATE_ROOTS|PRIVATE_FILES|{'nr-0.0.8/work/mlxw'}:
+    for relative in PRIVATE_ROOTS|PRIVATE_FILES|{'nr-0.0.9.5/work/mlxw'}:
         assert not (ROOT/relative).exists(),'Private runtime state: '+relative
     files=[]
     for path in sorted(ROOT.rglob('*')):
@@ -66,13 +66,13 @@ def main():
         if not path.is_file() or rel.parts[0] in ('dist','.git') or '__pycache__' in rel.parts:continue
         assert not path.is_symlink() and not getattr(path,'is_junction',lambda:False)(),str(path)
         if path.suffix.lower() in ('.pyc','.log'):continue
-        if rel.parts[:3]==('nr-0.0.8','work','windows-wizard') and path.name!='ui.json':continue
+        if rel.parts[:3]==('nr-0.0.9.5','work','windows-wizard') and path.name!='ui.json':continue
         assert not path.name.startswith(('DLSS-NR-report','nr_settings.json')),'Private report/settings'
         data=path.read_bytes() if path.suffix.lower()=='.dll' else None
         assert not forbidden(rel.as_posix(),data),'NVIDIA binary/model: '+str(rel)
         if path.suffix.lower()=='.zip':scan_source_archive(path)
         files.append(path)
-    immutable=[p for p in files if p.name!='SHA256SUMS.txt' and p.relative_to(ROOT).parts[:3]!=('nr-0.0.8','work','windows-wizard')]
+    immutable=[p for p in files if p.name!='SHA256SUMS.txt' and p.relative_to(ROOT).parts[:3]!=('nr-0.0.9.5','work','windows-wizard')]
     sums=ROOT/'SHA256SUMS.txt'
     sums.write_text(''.join(digest(p)+'  '+p.relative_to(ROOT).as_posix()+'\n' for p in immutable),encoding='utf-8')
     if sums not in files:files.append(sums)

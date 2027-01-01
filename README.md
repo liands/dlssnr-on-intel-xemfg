@@ -2,11 +2,11 @@
 
 Aplicativo Windows que reúne a instalação do **Neural Rendering (NR) para Intel**
 e a instalação opcional de **XeMFG**, com interface em português brasileiro.
-Integração local do Painel DLSS NR + XeMFG e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
+Integração local do Painel DLSS NR + XeMFG e tradução para português: **LDReviewsGames**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 
-Versão desta distribuição: **0.0.8-0.2** — base NR **0.0.8** e integração NR + XeMFG **0.2**.
-O backend XeMFG utiliza o OptiScaler **v0.10.10 com correções locais**.
-É a base principal testada localmente, sem a instrumentação experimental de latência.
+Versão desta distribuição: **0.0.9.5-0.3** — base NR **0.0.9.5** e integração NR + XeMFG **0.3**.
+O backend XeMFG utiliza o OptiScaler **v0.10.19 com correções locais**.
+É a base principal testada localmente, sem a instrumentação experimental de latência. O NR0.0.9.5 é pré-release no upstream; esta é a combinação validada localmente no AILA/B580.
 Mods gráficos continuam sujeitos a incompatibilidades específicas de cada jogo;
 esta versão não é uma distribuição oficial da NVIDIA, Intel ou AMD.
 
@@ -37,13 +37,13 @@ Clique nas imagens para abrir os arquivos originais em tamanho completo.
 ## Baixar e abrir
 
 1. [Neste repositório](https://github.com/liands/dlssnr-on-intel-xemfg), abra **[Releases](https://github.com/liands/dlssnr-on-intel-xemfg/releases/latest) → Assets** e baixe
-   **`DLSS-NR-on-Intel-XeMFG-0.0.8-0.2-Windows-x64.zip`**.
+   **`DLSS-NR-on-Intel-XeMFG-0.0.9.5-0.3-Windows-x64.zip`**.
    O botão verde **Code → Download ZIP** fornece os fontes, sem os binários necessários.
 2. Extraia **todo** o pacote para uma pasta permanente e gravável, por exemplo
    `C:\Games\DLSS-NR-XeMFG`. Não execute de dentro do ZIP.
 3. Use um caminho **sem acentos ou outros caracteres fora de ASCII**.
    Espaços e o sinal `+` do nome desta pasta são aceitos.
-4. Execute **`INICIAR.cmd`**. Também é possível abrir `nr-0.0.8/NR-Setup.exe`.
+4. Execute **`INICIAR.cmd`**. Também é possível abrir `nr-0.0.9.5/NR-Setup.exe`.
 5. O idioma acompanha o Windows quando disponível; selecione **Português** no
    canto superior direito se necessário.
 
@@ -133,7 +133,7 @@ entradas DLSSG/Streamline/NVNGX necessárias à compatibilidade são preservadas
 FSR FG é uma alternativa de saída; a entrada FSR 3.1 usada pelo instalador continua
 sendo uma exigência separada de compatibilidade do jogo.
 
-Com XeMFG e Source=OptiScaler, a v0.10.10 também oferece:
+Com XeMFG e Source=OptiScaler, a v0.10.19 também oferece:
 
 - **MFG dinâmico**: escolhe a quantidade de quadros para alcançar o FPS alvo,
   respeitando o teto escolhido e a capacidade alocada pela GPU/runtime. Alvo 0
@@ -182,9 +182,9 @@ instalados podem referenciar este runtime e os backups ficam nesta pasta.
 
 - `backups/`: originais necessários à recuperação; criada conforme o uso.
 - `components/` e `integrations/`: propriedade e estado por jogo; criadas conforme o uso.
-- `nr-0.0.8/work/windows-profile.json`: jogo selecionado e caminhos locais.
-- `nr-0.0.8/work/nr_settings.json`: preferências NR.
-- `nr-0.0.8/work/mlxw/`: pesos extraídos **no computador do usuário**.
+- `nr-0.0.9.5/work/windows-profile.json`: jogo selecionado e caminhos locais.
+- `nr-0.0.9.5/work/nr_settings.json`: preferências NR.
+- `nr-0.0.9.5/work/mlxw/`: pesos extraídos **no computador do usuário**.
 - Logs e caches são gerados durante o uso; não fazem parte dos modelos publicados.
 
 Para mudar de pasta/versão, remova os componentes dos jogos pela aplicação antiga,
@@ -192,7 +192,7 @@ preserve seus backups enquanto houver instalações pendentes e só então confi
 a nova pasta. Não substitua DLLs manualmente para contornar as verificações de hash.
 
 A consulta de atualizações da janela refere-se ao projeto NR original, não a esta
-integração de Liands. Ela vem desativada na primeira abertura deste pacote.
+integração de LDReviewsGames. Ela vem desativada na primeira abertura deste pacote.
 Para atualizar a integração, acompanhe os lançamentos deste repositório.
 
 ## Problemas comuns
@@ -221,7 +221,7 @@ INICIAR.cmd                Entrada recomendada
 README.md                  Este guia
 project.json               Caminhos relativos do pacote
 unified_setup.py            Integrador de instalação/recuperação
-nr-0.0.8/                  Interface, Python, runtime NR e extratores
+nr-0.0.9.5/                  Interface, Python, runtime NR e extratores
 dlss-unlocked/              Payload FG, bibliotecas e licenças
 overrides/                 DLL OptiScaler corrigida e hash esperado
 sources/                   Fontes correspondentes, patch e procedência
@@ -230,8 +230,8 @@ tools/                     Integridade e empacotamento para mantenedores
 docs/PUBLICACAO.md          Como publicar repositório e Release
 ```
 
-Interface: WPF/XAML em `nr-0.0.8/windows-wizard.ps1`, hospedada por PowerShell.
-Backend: módulos Python em `nr-0.0.8/scripts/` e `unified_setup.py`.
+Interface: WPF/XAML em `nr-0.0.9.5/windows-wizard.ps1`, hospedada por PowerShell.
+Backend: módulos Python em `nr-0.0.9.5/scripts/` e `unified_setup.py`.
 Inferência: Python + bibliotecas nativas + shaders SPIR-V; não utiliza Flask.
 A instalação funciona a partir de caminhos relativos ao pacote, sem depender do
 diretório E: do autor. Após configurar um jogo, seu perfil contém caminhos absolutos
@@ -245,7 +245,7 @@ e [publicação no GitHub](docs/PUBLICACAO.md).
 - **Projeto original NR:** [DLSS NR on Intel](https://github.com/Uzbekunknown/dlss-nr-on-intel), de **uzbekunknown e colaboradores**, Apache-2.0. Fornece o runtime, a inferência Intel e a interface de base.
 - **Base usada na integração XeMFG:** [DLSS Unlocked](https://github.com/ShyVortex/dlss-unlocked), mantido por **ShyVortex e colaboradores**. Seus componentes mantêm suas licenças; o LICENSE do projeto registra MIT e copyright de **Artur Graniszewski (2024)**.
 - Painel NR no jogo: **Paimonshen**.
-- Integração local do Painel DLSS NR + XeMFG e tradução para português: **Liands**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
+- Integração local do Painel DLSS NR + XeMFG e tradução para português: **LDReviewsGames**. Os projetos originais e seus autores estão identificados nos [créditos](#créditos).
 - **Backend nativo XeMFG:** [OptiScaler-NR-PreSR-MFG](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG), de **ShyVortex e demais autores/colaboradores do OptiScaler**, **GPL-3.0**. A DLL fornecida deriva deste fork e inclui as correções documentadas em `sources/SOURCES.md`.
 - MLX-DLSS: **iamwavecut e colaboradores**, Apache-2.0.
 - DXVK: **Philip Rebohle e colaboradores**, zlib.
@@ -257,3 +257,15 @@ As licenças dos componentes são distintas; o arquivo LICENSE não substitui os
 termos próprios dos binários/SDKs redistribuídos.
 
 Repositório desta integração: [https://github.com/liands/dlssnr-on-intel-xemfg](https://github.com/liands/dlssnr-on-intel-xemfg).
+
+## Novidades da integração0.3
+
+- NR0.0.9.5, OpenCL otimizado e controles novos traduzidos: processamento dentro do jogo e NR assíncrono opcionais, desligados por padrão.
+- OptiScaler0.10.19 operacional com correções XeLL/Streamline, interface Intel Arc EN/PT e crédito LDReviewsGames.
+- XeSS FG DX11 por captura com Magpie incluído no mesmo pacote. Aceita captura de jogos x86/x64 em janela/sem bordas, sem exigir upscaler do jogo; não injeta DLL no jogo.
+- Modos de cadência automático, base personalizada e sem limite automático; opções de apresentação, mouse3D e profiler. Magpie e XeMFG DX12 não devem funcionar simultaneamente.
+- End abre o painel do XeMFG DX12 ou o profiler do Magpie quando a respectiva rota está ativa.
+- XeMFG DX12 usa uma entrada temporal compatível; a instalação automatizada atual exige a API FidelityFX/FSR3.1, além de DX12/x64 e verificações de compatibilidade.
+- Configuração e remoção devem ser feitas pela cópia do aplicativo que instalou o componente. Não sobrescreva DLLs desconhecidas nem copie estados de outras instalações.
+
+Para começar: selecione o jogo na aba Instalação, forneça sua DLL NVIDIA para NR e instale NR se desejar. Na aba XeMFG, escolha a rota DX12 ou XeSS FG DX11. FG é independente do NR. Nenhuma opção gera frames se sua rota não estiver efetivamente ativa; o contador do NR não representa sozinho os quadros apresentados pelo FG externo.

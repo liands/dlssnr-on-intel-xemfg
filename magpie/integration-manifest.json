@@ -1,0 +1,64 @@
+{
+  "upstream": "https://github.com/SAOG0721/Magpie",
+  "tag": "v0.7.1-experimental",
+  "commit": "aa2739497b636205e7004cae1c9b32bb26da5ab9",
+  "integration_version": "0.1.4-magpie-experimental",
+  "native_binary_rebuilt": false,
+  "source_path": "sources/Magpie-v0.7.1-source.zip",
+  "upstream_package_sha256": "a043ab5af2629f0f87e7dcf69492789b2af63a4f4881b70f1ea5ad634e6a306c",
+  "sha256": {
+    "Magpie.exe": "e2dac3a4ea3197a87ca8765c1c29cd58d9c9fba5e03d4bb2f659c98344ec2623",
+    "Microsoft.UI.Xaml.dll": "933b5e0f71a811ccf70b63d384bc9f954e13273592e3d7d88c25bb9fab4d6934",
+    "TouchHelper.exe": "1c94ce4c249ff26cc97df6b68beeb7d85ff8c54038e6681f016781e1295ffefd",
+    "amd_fidelityfx_framegeneration_dx12.dll": "02297beedd285e822d3a64f314cf00faf378dcec0edc47ff0c4dd71b3a8c2f18",
+    "amd_fidelityfx_loader_dx12.dll": "e2d85aa05a9bd9ed8b38935fdf5199372cca6f74c12015143bb6f945ee1608aa",
+    "effects/Bilinear.hlsl": "8dc1c225476ef921feae04b47bd7c6f4a802c917086ac2bfb8361fa4763e82d5",
+    "effects/XeSSFG/XeSS_FrameGeneration.hlsl": "b9d711800a3c368c55f1b16e80492a6ce0fa07e93053bc4baaad2d94ad559bc0",
+    "libxell.dll": "6f05069453d9a7c8fee1789e677c315f77992f59db4631580126d9fba1c8dd07",
+    "libxess_fg.dll": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27",
+    "resources.pri": "c56c22349e5b5b61211558ea044d7d5183b19075e9452e776bd7a1e3171661c4",
+    "libxell_intel.dll": "61aeeab7fdcfb6d1742f86c14c68c663d759607d01a6132645c857291eaebb86"
+  },
+  "omitted": [
+    "cudart64_12.dll",
+    "NVCVImage.dll",
+    "NVIDIA-VFX-Licenses\\NVIDIA-Open-Model-License-Agreements-24-10-2025.pdf",
+    "NVIDIA-VFX-Licenses\\NVIDIA-Software-License-Agreement-2025.05.05.pdf",
+    "NVIDIA-VFX-Licenses\\product-specific-terms-for-nvidia-ai-products-2025.05.05.pdf",
+    "NVIDIA-VFX-Licenses\\ThirdPartyLicenses.txt",
+    "nvidia-vfx-runtime-manifest.json",
+    "nvngx_dlss.dll",
+    "nvngx_dlssnr.dll",
+    "nvngx_truehdr.dll",
+    "nvngx_vsr.dll",
+    "nvngxruntime.dll",
+    "nvVFXTrueHDR.dll",
+    "nvVFXUpscale.dll",
+    "nvVFXVideoFrameGeneration.dll",
+    "nvVFXVideoSuperRes.dll",
+    "NVVideoEffects.dll",
+    "runtimes\\dlssg_sm86\\dlssg_sm86\\runtime\\nvngx_dlssg.dll"
+  ],
+  "pacing_adapter": {
+    "api_version": 1,
+    "source": "sources/xell-adapter/xell_pacing.cpp",
+    "source_sha256": "bfa34ab5f68d56d4f23a6143155b960b33252bd78f3230d5bcd68246f700f913",
+    "build": "sources/xell-adapter/build.cmd",
+    "vendor_original_sha256": "61aeeab7fdcfb6d1742f86c14c68c663d759607d01a6132645c857291eaebb86",
+    "vendor_file": "libxell_intel.dll",
+    "export_contract_verified": 46,
+    "native_magpie_exe_changed": false,
+    "public_api": "xellSetSleepMode; minimumIntervalUs=0 removes FPS cap, other bits unchanged"
+  },
+  "presentation": {
+    "setting": "frameRefresh.syncMode",
+    "allow_tearing_value": 2,
+    "applicable_modes": [
+      "custom",
+      "unlimited"
+    ],
+    "user_can_restore_default": true,
+    "vrrEnabled": false,
+    "native_binaries_changed": false
+  }
+}

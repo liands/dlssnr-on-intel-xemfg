@@ -1,9 +1,12 @@
 {
   "schema_version": 1,
-  "active_nr_version": "0.0.8",
-  "active_nr_path": "nr-0.0.8",
+  "active_nr_version": "0.0.9.5",
+  "active_nr_path": "nr-0.0.9.5",
   "dlss_unlocked_path": "dlss-unlocked",
   "distribution": "DLSS NR on Intel + XeMFG",
-  "maintainer": "Liands",
-  "build_date": "2026-12-11"
+  "maintainer": "LDReviewsGames",
+  "magpie_integration": {
+    "runtime": "magpie",
+    "version": "0.1.4-magpie-experimental"
+  }
 }

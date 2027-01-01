@@ -1,22 +1,16 @@
 {
   "name": "DLSS NR on Intel + XeMFG",
-  "nr_version": "0.0.8",
-  "integration_revision": "2026.12.11",
-  "platform": "windows-x64",
-  "maintainer": "Liands",
-  "optiscaler_tag": "v0.10.10",
-  "optiscaler_commit": "2680903551435786f30c0c8ac562bcb5b882ea7e",
+  "version": "0.0.9.5-0.3",
+  "nr_version": "0.0.9.5",
+  "nr_upstream_prerelease": true,
+  "integration_version": "0.3",
+  "maintainer": "LDReviewsGames",
+  "github_owner": "liands",
+  "optiscaler_tag": "v0.10.19",
+  "optiscaler_commit": "6355cda724e04d88fba7b977e6b30d5b3c49e38a",
+  "optiscaler_sha256": "b92184baceed277ff66e5548edfcf61142f2de7958ac451c2a133e8fb1e66fe8",
+  "magpie": "v0.7.1-experimental",
   "nvidia_binaries_included": false,
   "model_weights_included": false,
-  "optiscaler_sha256": "1e02466e17ca6d765b76ae9bc4a2e2f78eb8a54a2f39960bf1dde5942ac2dafc",
-  "diagnostic_optimization_build": false,
-  "version": "0.0.8-0.2",
-  "integration_version": "0.2",
-  "release_tag": "0.0.8-0.2",
-  "native_source_commit": "1183ee03eaa3a195eef80fec88078c0c5b7f3c5b",
-  "menu_languages": [
-    "en",
-    "pt-BR"
-  ],
-  "framegen_ui_edition": "intel-arc"
+  "diagnostic_optimization_build": false
 }
